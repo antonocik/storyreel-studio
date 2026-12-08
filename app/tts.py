@@ -67,15 +67,19 @@ async def synthesize(text: str, voice: str, out_path: Path, *,
             )
             audio = bytearray()
             words: list[dict] = []
-            async for chunk in communicate.stream():
-                if chunk["type"] == "audio":
-                    audio.extend(chunk["data"])
-                elif chunk["type"] in {"WordBoundary", "SentenceBoundary"}:
-                    words.append({
-                        "start": chunk["offset"] / 10_000_000,
-                        "end": (chunk["offset"] + chunk["duration"]) / 10_000_000,
-                        "text": chunk["text"],
-                    })
+
+            async def consume() -> None:
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        audio.extend(chunk["data"])
+                    elif chunk["type"] in {"WordBoundary", "SentenceBoundary"}:
+                        words.append({
+                            "start": chunk["offset"] / 10_000_000,
+                            "end": (chunk["offset"] + chunk["duration"]) / 10_000_000,
+                            "text": chunk["text"],
+                        })
+
+            await asyncio.wait_for(consume(), timeout=90)
             if not audio:
                 raise RuntimeError("edge-tts returned no audio")
             out_path.write_bytes(bytes(audio))

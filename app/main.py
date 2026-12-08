@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import json
 import threading
 import time
@@ -19,6 +20,8 @@ from pydantic import BaseModel, Field
 from . import llm
 from .config import ASPECTS, JOBS_DIR, LANGUAGES, STYLES, VOICES, settings
 from .pipeline import Job, run_job
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"

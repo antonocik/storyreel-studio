@@ -87,6 +87,14 @@ def _font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
+def _prune_intermediates(work: Path) -> None:
+    """Drop per-scene clips and PCM wavs; the final video and score already hold them."""
+    shutil.rmtree(work / "video", ignore_errors=True)
+    for wav in (work / "audio").glob("*.wav"):
+        if wav.name != "music.wav":
+            wav.unlink(missing_ok=True)
+
+
 def make_backdrop(base: Image.Image, out: Path, *, blur: int = 6, dim: float = 0.42) -> Path:
     """Darkened, blurred plate used behind the burned-in title text."""
     w, h = base.size
@@ -94,6 +102,38 @@ def make_backdrop(base: Image.Image, out: Path, *, blur: int = 6, dim: float = 0
     img = ImageEnhance.Brightness(img).enhance(dim)
     img = Image.alpha_composite(img.convert("RGBA"), Image.new("RGBA", (w, h), (8, 7, 6, 130)))
     img.convert("RGB").save(out, "JPEG", quality=92)
+    return out
+
+
+def make_title_card(base: Image.Image, out: Path, title: str, subtitle: str, kicker: str) -> Path:
+    """Title plate with the words painted in, for renders without burned subtitles."""
+    w, h = base.size
+    img = base.convert("RGB").copy().filter(ImageFilter.GaussianBlur(6))
+    img = ImageEnhance.Brightness(img).enhance(0.42)
+    img = Image.alpha_composite(img.convert("RGBA"), Image.new("RGBA", (w, h), (8, 7, 6, 130))).convert("RGB")
+    draw = ImageDraw.Draw(img)
+
+    small = _font(int(h * 0.024), bold=False)
+    draw.text((w // 2, int(h * 0.385)), kicker, font=small, fill=(192, 176, 156), anchor="mm")
+
+    font = _font(int(h * 0.075))
+    lines = _wrap(draw, title, font, int(w * 0.82))[:2]
+    y = int(h * 0.46) - int(font.size * 0.62) * len(lines)
+    for line in lines:
+        draw.text((w // 2, y), line, font=font, fill=(242, 233, 220), anchor="mt",
+                  stroke_width=4, stroke_fill=(10, 8, 6))
+        y += int(font.size * 1.24)
+
+    rule = int(h * 0.508)
+    draw.line([(w // 2 - 150, rule), (w // 2 + 150, rule)], fill=(180, 138, 92), width=3)
+
+    if subtitle:
+        sub = _font(int(h * 0.032), bold=False)
+        y = int(h * 0.56)
+        for line in _wrap(draw, subtitle, sub, int(w * 0.78))[:2]:
+            draw.text((w // 2, y), line, font=sub, fill=(217, 201, 180), anchor="mt")
+            y += int(sub.size * 1.35)
+    img.save(out, "JPEG", quality=92)
     return out
 
 
@@ -230,9 +270,14 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
                  f"Narasi babak {i + 1}/{len(story.scenes)} · {info['duration']:.0f} detik.")
 
     # 4. scene videos ---------------------------------------------------
+    kicker = "CERITA ORISINAL" if story.language == "id" else "AN ORIGINAL STORY"
     title_img = make_backdrop(Image.open(art_paths[0]), work / "art" / "title.jpg")
-    outro_img = make_outro_card(Image.open(art_paths[-1]), work / "art" / "outro.jpg",
-                                ("Terima kasih sudah menonton", "Subscribe untuk cerita berikutnya"))
+    if not burn:
+        title_img = make_title_card(Image.open(art_paths[0]), work / "art" / "title_text.jpg",
+                                    story.title, story.logline, kicker)
+    outro_text = ("Thanks for watching", "Subscribe for the next story") if story.language == "en" \
+        else ("Terima kasih sudah menonton", "Subscribe untuk cerita berikutnya")
+    outro_img = make_outro_card(Image.open(art_paths[-1]), work / "art" / "outro.jpg", outro_text)
 
     parts: list[Path] = []
     title_part = work / "video" / "00_title.mp4"
@@ -282,8 +327,7 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
                               title_card={"start": 0.3, "end": TITLE_DURATION - 0.2,
                                           "title": story.title,
                                           "subtitle": story.logline or "Cerita orisinal"},
-                              width=width, height=height,
-                              kicker="CERITA ORISINAL" if story.language == "id" else "AN ORIGINAL STORY")
+                              width=width, height=height, kicker=kicker)
     subtitles.build_srt(work / "subtitles.srt", cues)
     if not burn:
         (work / "subtitles.ass").unlink(missing_ok=True)
@@ -294,8 +338,8 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
     progress("mix", 97, "Menghasilkan thumbnail dan metadata YouTube…")
 
     # 6. extras ---------------------------------------------------------
-    make_thumbnail(Image.open(art_paths[0]), story.title,
-                           "STORY RECAP" if payload.get("language", "id") == "en" else "CERITA PENUH", work / "thumbnail.jpg")
+    badge = "STORY RECAP" if story.language == "en" else "CERITA PENUH"
+    make_thumbnail(Image.open(art_paths[0]), story.title, badge, work / "thumbnail.jpg")
     timings = [{"start": c["start"], "end": c["start"] + LEAD_IN + n["duration"] + TAIL}
                for c, n in zip(chapters, narrations)]
     description = llm.write_description(story, timings, language=payload.get("language", "id"))
@@ -331,4 +375,5 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
         "scenes": len(story.scenes),
         "image_sources": sorted(sources),
     }
+    _prune_intermediates(work)
     progress("done", 100, f"Selesai · {info['duration'] / 60:.1f} menit · {job.stats['size_mb']} MB")
