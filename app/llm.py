@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -11,8 +12,10 @@ import httpx
 
 from .config import settings
 
+log = logging.getLogger(__name__)
+
 WORDS_PER_MINUTE = 155
-BATCH = 3
+BATCH = 3  # chapters per request; shorter batches keep long narrations from truncating
 
 
 class ScriptError(RuntimeError):
@@ -80,7 +83,7 @@ def _provider() -> str:
 
 
 def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
-          max_tokens: int = 4000, retries: int = 3) -> str:
+          max_tokens: int = 4000, retries: int = 6) -> str:
     provider = _provider()
     if provider == "offline":
         raise ScriptError("LLM offline: paste your own script instead of a brief.")
@@ -102,14 +105,18 @@ def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
         try:
             with httpx.Client(timeout=300) as client:
                 resp = client.post(url, json=payload, headers=headers)
-            if resp.status_code == 429:
-                time.sleep(8 + attempt * 8)
+            if resp.status_code in {429, 500, 502, 503, 504}:
+                retry_after = resp.headers.get("retry-after", "")
+                delay = float(retry_after) if retry_after.replace(".", "", 1).isdigit() else 8 + attempt * 7
+                log.warning("llm: HTTP %s, retrying in %.0fs (attempt %s/%s)",
+                            resp.status_code, delay, attempt + 1, retries)
+                time.sleep(min(delay, 60))
                 continue
             resp.raise_for_status()
             return resp.json()["choices"][0]["message"]["content"]
         except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
             last_error = f"{type(exc).__name__}: {exc}"
-            time.sleep(3 + attempt * 4)
+            time.sleep(4 + attempt * 5)
     raise ScriptError(f"LLM request failed: {last_error}")
 
 
@@ -239,13 +246,17 @@ def generate_story(brief: Brief) -> Story:
     chapters = [c for c in bible.get("chapters", []) if isinstance(c, dict)]
     if not chapters:
         raise ScriptError("The script writer returned no chapters. Try again or paste a script.")
-    chapters = chapters[: brief.scenes]
+    chapters = _complete_outline(brief, bible, chapters)[: brief.scenes]
 
     scenes: list[dict[str, Any]] = []
     previous_tail = ""
-    for start in range(0, len(chapters), BATCH):
-        batch = chapters[start:start + BATCH]
-        scenes.extend(_write_batch(brief, bible, batch, previous_tail))
+    batch_size = 2 if brief.words_per_scene >= 120 else BATCH
+    for start in range(0, len(chapters), batch_size):
+        batch = chapters[start:start + batch_size]
+        written = _write_batch(brief, bible, batch, previous_tail)
+        log.info("script: batch %s-%s -> %s scenes, words %s", start + 1, start + len(batch),
+                 len(written), [len(w["narration"].split()) for w in written])
+        scenes.extend(written)
         if scenes:
             previous_tail = scenes[-1]["narration"][-600:]
 
@@ -259,43 +270,104 @@ def generate_story(brief: Brief) -> Story:
     if not scenes:
         raise ScriptError("The script writer returned empty narration. Try again.")
 
-    _top_up(scenes, brief)
+    _top_up(scenes, chapters, bible, brief)
 
+    title = (bible.get("title") or brief.premise[:60]).strip()
     return Story(
-        title=(bible.get("title") or brief.premise[:60]).strip(),
+        title=title,
         logline=(bible.get("logline") or "").strip(),
         visual_style=(bible.get("visual_style") or brief.style_prompt).strip(),
         characters=(bible.get("characters") or "").strip(),
         scenes=scenes,
-        hashtags=[h for h in bible.get("hashtags", []) if isinstance(h, str)][:10],
+        hashtags=_hashtags(bible, brief, title), 
         tags=[t for t in bible.get("tags", []) if isinstance(t, str)][:12],
         language=brief.language,
     )
 
 
-def _top_up(scenes: list[dict[str, Any]], brief: Brief) -> None:
-    """Extend chapters the model wrote too short, so the runtime matches the request."""
-    target = brief.words_per_scene
-    for scene in [s for s in scenes if _words(s["narration"]) < target * 0.62][:4]:
-        prompt = f"""Continue this chapter's narration in {brief.language_label} until it reaches
-about {target} words. Keep the same voice, tense and characters. Do not repeat what is
-already written, do not summarise, do not add headings: write the next beats of the scene.
+def _hashtags(bible: dict[str, Any], brief: Brief, title: str) -> list[str]:
+    """The outline sometimes drops the tag block when it runs long; rebuild it locally."""
+    tags = [h for h in bible.get("hashtags", []) if isinstance(h, str) and h.startswith("#")]
+    if len(tags) >= 4:
+        return tags[:10]
+    base = ["#CeritaFiksi", "#DramaKeluarga", "#KisahInspiratif", "#CeritaPenuh", "#KisahHaru"] \
+        if brief.language == "id" else \
+        ["#StoryRecap", "#FamilyDrama", "#InspiringStory", "#FullStory", "#EmotionalStory"]
+    words = re.findall(r"[A-Za-zÀ-ÿ]{4,}", title)[:3]
+    tags = tags + base + [f"#{w[:1].upper()}{w[1:]}" for w in words]
+    return list(dict.fromkeys(tags))[:10]
 
-Chapter: {scene.get('heading', '')}
-Narration so far:
-{scene['narration']}
 
-Return ONLY JSON: {{"narration":"the full narration from the beginning, now about {target} words"}}"""
+def _complete_outline(brief: Brief, bible: dict[str, Any],
+                      chapters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ask for the missing chapters when the model stops short of the requested count."""
+    while len(chapters) < brief.scenes:
+        need = brief.scenes - len(chapters)
+        listed = "\n".join(f'{i + 1}. {c.get("heading", "")} — {c.get("summary", "")}'
+                           for i, c in enumerate(chapters))
+        prompt = f"""Continue the chapter outline of this {brief.genre} story.
+
+Title: {bible.get('title', '')}
+Logline: {bible.get('logline', '')}
+Chapters written so far:
+{listed}
+
+Write the next {need} chapters, continuing the plot towards its climax and resolution.
+Return ONLY JSON: {{"chapters":[{{"heading":"short chapter title","summary":"1-2 sentences","image_prompt":"English cinematic frame, no text"}}]}}"""
         try:
             data = _extract_json(_chat([
                 {"role": "system", "content": SYSTEM},
                 {"role": "user", "content": prompt},
-            ], temperature=0.9, max_tokens=3000))
-            longer = re.sub(r"\s+", " ", (data.get("narration") or "")).strip()
-            if _words(longer) > _words(scene["narration"]):
-                scene["narration"] = longer
-        except Exception:  # noqa: BLE001 - keep the shorter chapter rather than fail
+            ], temperature=0.9, max_tokens=2500))
+        except ScriptError:
+            break
+        extra = [c for c in data.get("chapters", []) if isinstance(c, dict) and c.get("summary")]
+        if not extra:
+            break
+        chapters.extend(extra[:need])
+    return chapters
+
+
+def _top_up(scenes: list[dict[str, Any]], chapters: list[dict[str, Any]],
+            bible: dict[str, Any], brief: Brief) -> None:
+    """Rewrite chapters the model wrote too short, so the runtime matches the request."""
+    target = brief.words_per_scene
+    for index, scene in enumerate(scenes):
+        if _words(scene["narration"]) >= target * 0.75:
             continue
+        chapter = chapters[index] if index < len(chapters) else {}
+        previous = scenes[index - 1]["narration"][-400:] if index else ""
+        prompt = f"""Write the narration for one chapter of this {brief.genre} story.
+
+Title: {bible.get('title', '')}
+Logline: {bible.get('logline', '')}
+Characters: {bible.get('characters', '')}
+Chapter: {scene.get('heading') or chapter.get('heading', '')}
+What happens: {chapter.get('summary', scene['narration'])}
+Previous narration (do not repeat it): {previous or '(this is the opening)'}
+
+Write about {target} words of spoken narration in {brief.language_label} ({brief.language}).
+Present tense, short sentences, sensory detail, one small cliffhanger at the end.
+No headings, no stage directions, no lists, no markdown.
+
+Return ONLY JSON: {{"narration":"at least {int(target * 0.85)} words"}}"""
+        for _ in range(2):
+            try:
+                data = _extract_json(_chat([
+                    {"role": "system", "content": SYSTEM},
+                    {"role": "user", "content": prompt},
+                ], temperature=0.9, max_tokens=4000))
+            except ScriptError as exc:
+                log.warning("script: top-up failed for scene %s: %s", index + 1, exc)
+                time.sleep(10)
+                continue
+            fresh = re.sub(r"\s+", " ", (data.get("narration") or "")).strip()
+            log.info("script: top-up scene %s %s -> %s words", index + 1,
+                     _words(scene["narration"]), _words(fresh))
+            if _words(fresh) > _words(scene["narration"]):
+                scene["narration"] = fresh
+            if _words(scene["narration"]) >= target * 0.75:
+                break
 
 
 def _write_batch(brief: Brief, bible: dict[str, Any], batch: list[dict[str, Any]],
@@ -379,7 +451,7 @@ def write_description(story: Story, timings: list[dict[str, Any]], *, language: 
         f"{stamp(t['start'])} - {scene['heading']}"
         for scene, t in zip(story.scenes, timings)
     )
-    tags = " ".join(story.hashtags) if story.hashtags else "#storyrecap #familydrama"
+    tags = " ".join(story.hashtags) if story.hashtags else "#StoryRecap #FamilyDrama"
     if language == "id":
         intro = (
             f"{story.title}\n\n{story.logline}\n\n"

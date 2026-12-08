@@ -70,11 +70,14 @@ def build_cues(words: list[dict], *, max_chars: int = 64, max_dur: float = 4.8,
 
 def build_ass(path: Path, *, cues: list[dict], chapters: list[dict], title_card: dict | None,
               width: int, height: int, kicker: str | None = None) -> Path:
-    scale = height / 1080
+    scale = min(width, height) / 1080
+    portrait = height > width
     header = ASS_HEADER.format(
         w=width, h=height,
-        size=int(56 * scale), outline=round(2.8 * scale, 1), margin=int(110 * scale),
-        bottom=int(86 * scale), chapter_size=int(30 * scale), top=int(58 * scale),
+        size=int(56 * scale), outline=round(2.8 * scale, 1),
+        margin=int(width * 0.06 if portrait else 110 * scale),
+        bottom=int(height * 0.15 if portrait else 86 * scale),
+        chapter_size=int(30 * scale), top=int(height * 0.06 if portrait else 58 * scale),
         title_size=int(78 * scale), small_size=int(34 * scale),
         kicker_size=int(24 * scale),
     )

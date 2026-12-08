@@ -5,6 +5,7 @@ import asyncio
 import base64
 import hashlib
 import io
+import math
 import random
 import threading
 import re
@@ -108,47 +109,158 @@ def _gradient(size: tuple[int, int], top: tuple[int, int, int], bottom: tuple[in
     return base.resize((w, h), Image.BICUBIC)
 
 
-def procedural_art(prompt: str, size: tuple[int, int], palette: list[tuple[int, int, int]] | None = None) -> Image.Image:
+def _shift(color: tuple[int, int, int], factor: float, warm_bias: float = 0.0) -> tuple[int, int, int]:
+    r, g, b = color
+    return (max(0, min(255, int(r * factor + warm_bias * 26))),
+            max(0, min(255, int(g * factor + warm_bias * 8))),
+            max(0, min(255, int(b * factor - warm_bias * 18))))
+
+
+def _mangrove(draw: ImageDraw.ImageDraw, x: int, base: int, height: int,
+              color: tuple[int, int, int, int], rng: random.Random) -> None:
+    width = max(2, height // 14)
+    draw.polygon([(x - width, base), (x + width, base), (x + width // 2, base - height),
+                  (x - width // 2, base - height)], fill=color)
+    for _ in range(rng.randint(3, 6)):
+        cx = x + rng.randint(-height // 4, height // 4)
+        cy = base - height + rng.randint(-height // 8, height // 5)
+        r = max(4, height // rng.randint(5, 8))
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color)
+
+
+def _stilt_house(draw: ImageDraw.ImageDraw, x: int, base: int, scale: int,
+                 color: tuple[int, int, int, int], lamp: tuple[int, int, int]) -> None:
+    body_h, body_w = int(scale * 0.55), scale
+    roof_h = int(scale * 0.34)
+    draw.rectangle([x, base - body_h, x + body_w, base], fill=color)
+    draw.polygon([(x - int(scale * 0.16), base - body_h),
+                  (x + body_w + int(scale * 0.16), base - body_h),
+                  (x + body_w // 2, base - body_h - roof_h)], fill=color)
+    for leg in (0.18, 0.82):
+        lx = x + int(body_w * leg)
+        draw.line([lx, base, lx, base + int(scale * 0.22)], fill=color, width=max(2, scale // 26))
+    win = max(3, scale // 8)
+    draw.rectangle([x + body_w // 2 - win // 2, base - body_h // 2 - win // 2,
+                    x + body_w // 2 + win // 2, base - body_h // 2 + win // 2], fill=(*lamp, 210))
+
+
+def _boat(draw: ImageDraw.ImageDraw, x: int, y: int, width: int,
+          color: tuple[int, int, int, int]) -> None:
+    hull = width // 5
+    draw.polygon([(x, y), (x + width, y), (x + int(width * 0.82), y + hull),
+                  (x + int(width * 0.18), y + hull)], fill=color)
+    draw.line([x + width // 2, y, x + width // 2, y - int(width * 0.55)],
+              fill=color, width=max(2, width // 40))
+
+
+def _birds(draw: ImageDraw.ImageDraw, cx: int, cy: int, spread: int, count: int,
+           color: tuple[int, int, int, int], rng: random.Random) -> None:
+    for _ in range(count):
+        bx = cx + rng.randint(-spread, spread)
+        by = cy + rng.randint(-spread // 3, spread // 3)
+        size = rng.randint(max(4, spread // 12), max(6, spread // 7))
+        draw.arc([bx - size, by - size // 2, bx, by + size // 2], 200, 340,
+                 fill=color, width=2)
+        draw.arc([bx, by - size // 2, bx + size, by + size // 2], 200, 340,
+                 fill=color, width=2)
+
+
+def procedural_art(prompt: str, size: tuple[int, int], palette: list[tuple[int, int, int]] | None = None,
+                   index: int = 0) -> Image.Image:
     """Paint an abstract cinematic backdrop that always succeeds offline."""
     w, h = size
-    rng = random.Random(_seed(prompt, 0))
+    rng = random.Random(_seed(prompt, index))
     palette = palette or [(18, 24, 34), (54, 66, 84), (186, 150, 96)]
     dark, mid, warm = palette
+    mood = rng.choice(["dawn", "day", "dusk", "night"])
+    night = mood == "night"
+    light = {"dawn": 1.05, "day": 1.25, "dusk": 0.95, "night": 0.55}[mood]
+    sky_lo = _shift(mid, light * rng.uniform(0.85, 1.05), 0.4 if mood == "dawn" else 0.0)
+    sky_hi = _shift(dark, 1.15 if not night else 0.8)
+    if mood == "dusk":
+        sky_lo = _shift(sky_lo, 0.9, 1.2)
 
-    img = _gradient(size, tuple(min(255, c + 18) for c in mid), dark)
+    img = _gradient(size, sky_lo, sky_hi)
+    tint = {"dawn": ((255, 186, 158), 0.10), "day": ((186, 210, 236), 0.07),
+            "dusk": ((255, 152, 92), 0.12), "night": ((58, 78, 122), 0.14)}[mood]
+    img = Image.blend(img, Image.new("RGB", size, tint[0]), tint[1])
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # sun / moon glow
-    cx, cy = int(w * rng.uniform(0.25, 0.75)), int(h * rng.uniform(0.18, 0.42))
-    radius = int(h * rng.uniform(0.10, 0.20))
-    for r in range(radius, 0, -max(1, radius // 26)):
-        alpha = int(60 * (1 - r / radius) ** 2)
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(*warm, alpha))
-    draw.ellipse([cx - radius // 3, cy - radius // 3, cx + radius // 3, cy + radius // 3],
-                 fill=(*[min(255, c + 70) for c in warm], 210))
+    if night:
+        for _ in range(int(w * h / 5200)):
+            sx, sy = rng.randrange(w), rng.randrange(int(h * 0.6))
+            r = rng.choice([1, 1, 1, 2])
+            draw.ellipse([sx, sy, sx + r, sy + r], fill=(255, 250, 235, rng.randint(90, 210)))
 
-    # layered hills / city silhouettes
-    horizon = int(h * rng.uniform(0.55, 0.68))
-    layers = 4
+    # sun / moon glow
+    cx, cy = int(w * rng.uniform(0.18, 0.82)), int(h * rng.uniform(0.16, 0.44))
+    radius = int(h * rng.uniform(0.07, 0.17) * (0.7 if night else 1.0))
+    for r in range(radius, 0, -max(1, radius // 26)):
+        alpha = int((50 if night else 68) * (1 - r / radius) ** 2)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(*warm, alpha))
+    core = _shift(warm, 1.15, 0.6) if not night else (238, 240, 232)
+    draw.ellipse([cx - radius // 3, cy - radius // 3, cx + radius // 3, cy + radius // 3],
+                 fill=(*[min(255, c + 70) for c in core], 220))
+
+    # layered ridges: rolling hills or jagged peaks
+    horizon = int(h * rng.uniform(0.5, 0.7))
+    jagged = rng.random() < 0.45
+    layers = rng.randint(3, 5)
     for layer in range(layers):
-        shade = tuple(int(c * (0.55 - layer * 0.11)) for c in mid)
+        shade = _shift(mid, 0.5 - layer * 0.09)
         points = [(0, h)]
-        step = max(18, w // rng.randint(9, 16))
-        base_y = horizon + int(layer * h * 0.045)
+        step = max(14, w // rng.randint(10, 22))
+        base_y = horizon + int(layer * h * 0.04)
+        amp = h * rng.uniform(0.05, 0.16) * (1 - layer / (layers + 1))
+        phase = rng.uniform(0, 6.28)
         for x in range(0, w + step, step):
-            points.append((x, base_y - int(rng.uniform(0, h * 0.09) * (1 - layer / layers))))
+            wave = math.sin(x / w * (3 if jagged else 1.6) * 6.28 + phase)
+            y = base_y - int(abs(wave) * amp if jagged else (wave + 1) * amp * 0.5)
+            points.append((x, y + rng.randint(-2, 2)))
         points.append((w, h))
-        draw.polygon(points, fill=(*shade, 235))
+        draw.polygon(points, fill=(*shade, 240))
 
     # water reflection band
-    water_top = horizon + int(h * 0.11)
-    draw.rectangle([0, water_top, w, h], fill=(*[int(c * 0.5) for c in dark], 200))
-    for i in range(70):
+    water_top = horizon + int(h * rng.uniform(0.08, 0.14))
+    draw.rectangle([0, water_top, w, h], fill=(*_shift(dark, 0.55), 210))
+    for _ in range(80):
         y = water_top + int((h - water_top) * rng.random() ** 1.6)
-        length = int(w * rng.uniform(0.03, 0.22))
+        length = int(w * rng.uniform(0.03, 0.24))
         x = int(rng.uniform(0, w - length))
-        alpha = int(90 * (1 - (y - water_top) / max(h - water_top, 1)))
+        alpha = int(95 * (1 - (y - water_top) / max(h - water_top, 1)))
         draw.line([x, y, x + length, y], fill=(*warm, max(0, alpha)), width=1)
+
+    # foreground landmarks, picked per scene so chapters look different
+    silhouette = (*_shift(dark, 0.45), 245)
+    bank = int(h * rng.uniform(0.9, 0.96))
+    edge = [(0, h)]
+    step = max(24, w // 24)
+    for x in range(0, w + step, step):
+        edge.append((x, bank + int(math.sin(x / w * 6.28 * rng.uniform(1.2, 2.4)) * h * 0.012)))
+    edge.append((w, h))
+    draw.polygon(edge, fill=(*_shift(dark, 0.38), 250))
+    props = rng.sample(["trees", "house", "boat", "birds", "reeds"], k=rng.randint(1, 2))
+    if "trees" in props:
+        for _ in range(rng.randint(2, 4)):
+            tx = int(w * rng.uniform(0.02, 0.9))
+            _mangrove(draw, tx, bank + rng.randint(0, h // 50), int(h * rng.uniform(0.14, 0.24)),
+                      silhouette, rng)
+    if "house" in props:
+        _stilt_house(draw, int(w * rng.uniform(0.5, 0.84)), bank + h // 70,
+                     int(h * rng.uniform(0.1, 0.15)), silhouette, warm)
+    if "boat" in props:
+        _boat(draw, int(w * rng.uniform(0.05, 0.55)),
+              int(water_top + (bank - water_top) * rng.uniform(0.3, 0.75)),
+              int(w * rng.uniform(0.07, 0.13)), silhouette)
+    if "birds" in props:
+        _birds(draw, int(w * rng.uniform(0.3, 0.75)), int(h * rng.uniform(0.18, 0.34)),
+               int(w * 0.09), rng.randint(3, 6), (*_shift(dark, 0.6), 170), rng)
+    if "reeds" in props:
+        for _ in range(rng.randint(14, 26)):
+            rx = rng.randrange(w)
+            rh = int(h * rng.uniform(0.05, 0.11))
+            draw.line([rx, bank + h // 80, rx + rng.randint(-6, 6), bank + h // 80 - rh],
+                      fill=silhouette, width=max(1, w // 900))
 
     # haze + grain + vignette
     img = img.filter(ImageFilter.GaussianBlur(0.6))
@@ -205,6 +317,6 @@ async def make_scene_image(prompt: str, out_path: Path, size: tuple[int, int],
         except Exception:  # noqa: BLE001 - fall through to procedural art
             pass
 
-    art = procedural_art(f"{prompt}::{style_id}", size, palette)
+    art = procedural_art(f"{prompt}::{style_id}", size, palette, index=index)
     _polish(art, size).save(out_path, "JPEG", quality=92)
     return {"path": str(out_path), "source": "procedural"}

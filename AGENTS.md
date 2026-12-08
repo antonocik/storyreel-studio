@@ -52,7 +52,8 @@ Pollinations (1 image / 45 s per IP) so it is slow.
 - ffmpeg filtergraphs are built as single-pass strings; keep the `cwd=workdir`
   trick when referencing `subtitles.ass`.
 - Free-tier limits are the main constraint: one image per 45 s, LLM calls take
-  10–40 s each. Batches of 3 scenes keep prompts inside the model context.
+  10–40 s each. Narration is requested in batches (2 chapters when
+  `words_per_scene >= 120`, else 3) because `openai-fast` truncates longer asks.
 
 ## Gotchas
 
@@ -62,3 +63,12 @@ Pollinations (1 image / 45 s per IP) so it is slow.
   multiplied); pass a single image and let zoompan expand it.
 - `Image.open` before passing art to the PIL card builders; those expect images,
   not paths.
+- `openai-fast` regularly answers 503/429 mid-run. `_chat` retries 6× with backoff
+  and `_top_up` retries short chapters; without that, chapters silently end up at
+  40 words (≈15 s of video) instead of 150.
+- The outline sometimes returns fewer chapters than requested and drops the
+  hashtag block; `_complete_outline` and `_hashtags` repair both locally.
+- edge-tts streams can stall forever on a bad connection; the stream is wrapped
+  in `asyncio.wait_for(..., 90)`.
+- When `burn_subtitles` is off, the ASS title card is not rendered, so
+  `make_title_card` paints the title onto the plate instead.
