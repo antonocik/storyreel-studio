@@ -1,0 +1,64 @@
+# AGENTS.md
+
+Repository notes for future sessions.
+
+## What this is
+
+StoryReel Studio — a FastAPI + vanilla-JS web app that turns a story premise into a
+long-form narrated video (script → AI/procedural art → edge-tts narration → ffmpeg
+render with burned subtitles, ambient score, chapters, thumbnail, YouTube metadata).
+
+## Run / test
+
+```bash
+pip install -r requirements.txt          # ffmpeg must be on PATH
+./run.sh                                 # serves http://0.0.0.0:12000
+```
+
+Smoke test without the UI:
+
+```bash
+curl -s localhost:12000/api/health
+curl -s -X POST localhost:12000/api/jobs -H 'Content-Type: application/json' \
+  -d '{"premise":"...","language":"id","scenes":2,"words_per_scene":60,
+       "image_mode":"procedural","aspect":"16:9","voice":"id-ID-ArdiNeural"}'
+curl -s localhost:12000/api/jobs/<id>
+```
+
+`image_mode: "procedural"` renders in seconds; `"ai"` is rate limited by
+Pollinations (1 image / 45 s per IP) so it is slow.
+
+## Layout
+
+- `app/config.py` — voices, styles, aspect presets, env-driven `Settings`.
+- `app/llm.py` — story outline + batched narration, JSON salvage, manual-script
+  parsing, YouTube description builder.
+- `app/images.py` — Pollinations/OpenAI image fetch with rate gate, procedural
+  fallback painter, cover-crop helper.
+- `app/tts.py` — edge-tts synthesis with word boundaries and punctuation restore.
+- `app/subtitles.py` — cue grouping, ASS (burn-in) and SRT writers.
+- `app/audio.py` — procedural ambient score, wav helpers, concat.
+- `app/render.py` — Ken Burns stills, concat, single-pass subtitle burn + audio mix
+  (sidechain ducking, loudnorm).
+- `app/pipeline.py` — the job pipeline and progress events.
+- `app/main.py` — FastAPI routes, in-memory job store, file serving.
+- `static/` — UI (no build step, no CDN dependency).
+
+## Conventions
+
+- Everything user-facing in the UI is Indonesian; code/comments in English.
+- Jobs are in-memory (`JOBS` dict) and mirrored to `data/jobs/<id>/job.json`.
+- Long-running work runs in a `ThreadPoolExecutor` worker via `asyncio.run`.
+- ffmpeg filtergraphs are built as single-pass strings; keep the `cwd=workdir`
+  trick when referencing `subtitles.ass`.
+- Free-tier limits are the main constraint: one image per 45 s, LLM calls take
+  10–40 s each. Batches of 3 scenes keep prompts inside the model context.
+
+## Gotchas
+
+- edge-tts must be created with `boundary="WordBoundary"`, otherwise only
+  sentence boundaries arrive and subtitles collapse into one long cue.
+- `render_still` must NOT use `-loop 1` together with `zoompan d=N` (frames get
+  multiplied); pass a single image and let zoompan expand it.
+- `Image.open` before passing art to the PIL card builders; those expect images,
+  not paths.

@@ -1,0 +1,368 @@
+const $ = (id) => document.getElementById(id);
+const state = { options: null, story: null, style: "period-drama", jobId: null, poll: null };
+
+const PREMISES = [
+  "Gadis yatim dirampas warisannya, lalu kembali sebagai pedagang kaya untuk membalas budi keluarga yang menolongnya.",
+  "Nelayan miskin menemukan gua berlian, tetapi setiap kekayaan menuntut satu pengorbanan.",
+  "Putri yang dibuang lahir kembali di keluarga petani dan menuntut keadilan bagi ibunya.",
+  "Tukang masak desa diangkat jadi kepala rumah tangga bangsawan, lalu difitnah meracuni tuannya.",
+  "Anak yatim diasuh keluarga miskin, dan kebijaksanaannya menyelamatkan seluruh desa dari kelaparan.",
+];
+
+const STYLE_SWATCH = {
+  "period-drama": "linear-gradient(135deg,#5c3c20,#a8743e,#e0b873)",
+  "rural-china": "linear-gradient(135deg,#1c2a22,#3c5442,#a89860)",
+  "modern-thriller": "linear-gradient(135deg,#0a1018,#183848,#c47a2c)",
+  "fantasy": "linear-gradient(135deg,#0e0c16,#2c223e,#966c4a)",
+  "watercolor": "linear-gradient(135deg,#f6eee2,#c4b096,#788476)",
+  "anime": "linear-gradient(135deg,#1a2636,#5684a0,#f8d698)",
+};
+
+function toast(message, ms = 3200) {
+  const el = $("toast");
+  el.textContent = message;
+  el.classList.add("show");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("show"), ms);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.detail || `HTTP ${res.status}`);
+  return data;
+}
+
+/* ------------------------------------------------------------------ options */
+async function loadOptions() {
+  state.options = await api("/api/options");
+  const { options } = state;
+
+  $("language").innerHTML = options.languages
+    .map((l) => `<option value="${l.code}" data-voice="${l.voice}">${l.label}</option>`)
+    .join("");
+  $("aspect").innerHTML = options.aspects
+    .map((a) => `<option value="${a.id}">${a.label}</option>`)
+    .join("");
+  $("voice").innerHTML = options.voices
+    .map((v) => `<option value="${v.id}">${v.label}</option>`)
+    .join("");
+
+  $("styleGrid").innerHTML = options.styles
+    .map((s) => `<button type="button" class="style-card${s.id === state.style ? " active" : ""}" data-style="${s.id}">
+        <i style="background:${STYLE_SWATCH[s.id] || "linear-gradient(135deg,#5c3c20,#e0b873)"}"></i>${s.label}</button>`)
+    .join("");
+  $("styleGrid").addEventListener("click", (event) => {
+    const card = event.target.closest(".style-card");
+    if (!card) return;
+    state.style = card.dataset.style;
+    document.querySelectorAll(".style-card").forEach((c) => c.classList.toggle("active", c === card));
+  });
+
+  $("premiseChips").innerHTML = PREMISES
+    .map((p) => `<button type="button" class="chip">${p.slice(0, 46)}…</button>`).join("");
+  $("premiseChips").addEventListener("click", (event) => {
+    const chip = event.target.closest(".chip");
+    if (chip) $("premise").value = PREMISES[[...$("premiseChips").children].indexOf(chip)];
+  });
+
+  $("language").addEventListener("change", () => {
+    const voice = $("language").selectedOptions[0].dataset.voice;
+    if (voice) $("voice").value = voice;
+  });
+
+  const p = options.providers;
+  $("providerBadges").innerHTML = [
+    `<span class="badge">Naskah <b>${p.llm_model || p.llm}</b></span>`,
+    `<span class="badge">Gambar <b>${p.image}</b></span>`,
+    `<span class="badge">Suara <b>edge-tts</b></span>`,
+    `<span class="badge">Render <b>ffmpeg</b></span>`,
+  ].join("");
+}
+
+/* ------------------------------------------------------------------ sliders */
+function bindSliders() {
+  const scenes = $("scenes"), words = $("words");
+  const sync = () => {
+    $("scenesValue").textContent = scenes.value;
+    $("wordsValue").textContent = words.value;
+    const minutes = (scenes.value * words.value) / 155 + 0.25;
+    $("durationEstimate").textContent = `≈ ${minutes.toFixed(1)} menit video`;
+  };
+  scenes.addEventListener("input", sync);
+  words.addEventListener("input", sync);
+  sync();
+}
+
+/* ------------------------------------------------------------------ script */
+function brief() {
+  return {
+    premise: $("premise").value.trim(),
+    language: $("language").value,
+    genre: $("genre").value,
+    tone: $("tone").value,
+    scenes: Number($("scenes").value),
+    words_per_scene: Number($("words").value),
+    style: state.style,
+  };
+}
+
+async function generateScript() {
+  const payload = brief();
+  if (payload.premise.length < 12) {
+    toast("Tulis premis cerita minimal satu kalimat.");
+    return;
+  }
+  const btn = $("btnScript");
+  btn.disabled = true;
+  btn.textContent = "Menulis…";
+  $("formHint").textContent = "Model sedang menyusun babak, karakter, dan hook… (bisa 20–60 detik)";
+  try {
+    state.story = await api("/api/script", { method: "POST", body: JSON.stringify(payload) });
+    renderStory();
+    toast("Naskah siap. Sunting bila perlu, lalu render.");
+  } catch (err) {
+    toast(`Gagal menulis naskah: ${err.message}`, 6000);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Tulis naskah dulu";
+    $("formHint").textContent = "Tip: tulis naskah dulu, sunting babak yang kurang pas, lalu render.";
+  }
+}
+
+function renderStory() {
+  const story = state.story;
+  $("emptyState").classList.add("hidden");
+  $("storyBlock").classList.remove("hidden");
+  $("storyTitle").value = story.title || "";
+  $("storyLogline").value = story.logline || "";
+  const words = story.scenes.reduce((sum, s) => sum + s.narration.split(/\s+/).length, 0);
+  $("storyStats").textContent =
+    `${story.scenes.length} babak · ${words} kata · ±${(words / 155).toFixed(1)} menit narasi`;
+
+  $("sceneList").innerHTML = story.scenes.map((scene, i) => `
+    <div class="scene" data-index="${i}">
+      <div class="scene-head">
+        <span class="scene-no">${String(i + 1).padStart(2, "0")}</span>
+        <input class="scene-heading" value="${escapeAttr(scene.heading)}" />
+        <button class="icon-btn" data-remove="${i}" title="Hapus babak">✕</button>
+      </div>
+      <div class="row">
+        <textarea class="scene-narration" rows="4">${escapeHtml(scene.narration)}</textarea>
+      </div>
+      <div class="words">${scene.narration.split(/\s+/).filter(Boolean).length} kata</div>
+      <details class="scene-details">
+        <summary>Prompt visual</summary>
+        <textarea class="scene-prompt" rows="2">${escapeHtml(scene.image_prompt || "")}</textarea>
+      </details>
+    </div>`).join("");
+
+  $("sceneList").oninput = syncStoryFromDom;
+  $("sceneList").onclick = (event) => {
+    const btn = event.target.closest("[data-remove]");
+    if (!btn) return;
+    state.story.scenes.splice(Number(btn.dataset.remove), 1);
+    renderStory();
+  };
+}
+
+function syncStoryFromDom() {
+  const scenes = [...document.querySelectorAll(".scene")];
+  state.story.scenes = scenes.map((el) => ({
+    heading: el.querySelector(".scene-heading").value,
+    narration: el.querySelector(".scene-narration").value,
+    image_prompt: el.querySelector(".scene-prompt").value,
+  }));
+  state.story.title = $("storyTitle").value;
+  state.story.logline = $("storyLogline").value;
+}
+
+const escapeHtml = (s = "") => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const escapeAttr = (s = "") => escapeHtml(String(s)).replace(/"/g, "&quot;");
+
+/* ------------------------------------------------------------------ render */
+async function startRender(useStory) {
+  const payload = {
+    ...brief(),
+    language_label: $("language").selectedOptions[0].textContent,
+    aspect: $("aspect").value,
+    voice: $("voice").value,
+    rate: $("rate").value,
+    image_mode: $("imageMode").value,
+    burn_subtitles: $("burnSubs").checked,
+    script_text: $("scriptText").value,
+  };
+  if (useStory) {
+    syncStoryFromDom();
+    payload.story = state.story;
+    payload.language = state.story.language || payload.language;
+  } else if (!payload.premise && !payload.script_text.trim()) {
+    toast("Isi premis cerita atau tempel naskah dulu.");
+    return;
+  }
+
+  document.querySelectorAll("#btnRender, #btnRenderStory").forEach((b) => (b.disabled = true));
+  try {
+    const { job_id } = await api("/api/jobs", { method: "POST", body: JSON.stringify(payload) });
+    state.jobId = job_id;
+    showProgress();
+    pollJob(job_id);
+  } catch (err) {
+    toast(`Gagal memulai render: ${err.message}`, 6000);
+    document.querySelectorAll("#btnRender, #btnRenderStory").forEach((b) => (b.disabled = false));
+  }
+}
+
+function showProgress() {
+  $("resultBlock").classList.add("hidden");
+  $("progressBlock").classList.remove("hidden");
+  $("progressFill").style.width = "0%";
+  $("progressPct").textContent = "0%";
+  $("progressStage").textContent = "menyiapkan";
+  $("progressMsg").textContent = "Menyiapkan mesin render…";
+  document.querySelectorAll("#steps li").forEach((li) => li.className = "");
+}
+
+const STAGE_ORDER = ["script", "art", "voice", "scenes", "mix", "done"];
+
+function paintProgress(job) {
+  $("progressFill").style.width = `${job.progress}%`;
+  $("progressPct").textContent = `${Math.round(job.progress)}%`;
+  $("progressStage").textContent = job.stage;
+  $("progressMsg").textContent = job.message || "";
+  const current = STAGE_ORDER.indexOf(job.stage);
+  document.querySelectorAll("#steps li").forEach((li) => {
+    const idx = STAGE_ORDER.indexOf(li.dataset.stage);
+    li.className = idx < current || job.status === "done" ? "done" : idx === current ? "active" : "";
+  });
+}
+
+function pollJob(jobId) {
+  clearInterval(state.poll);
+  const tick = async () => {
+    try {
+      const job = await api(`/api/jobs/${jobId}`);
+      paintProgress(job);
+      if (job.status === "done") {
+        clearInterval(state.poll);
+        showResult(job);
+        document.querySelectorAll("#btnRender, #btnRenderStory").forEach((b) => (b.disabled = false));
+        toast("Video selesai dirender 🎬");
+        loadHistory();
+      } else if (job.status === "error") {
+        clearInterval(state.poll);
+        $("progressMsg").textContent = job.error || "Render gagal.";
+        document.querySelectorAll("#btnRender, #btnRenderStory").forEach((b) => (b.disabled = false));
+        toast(`Render gagal: ${job.error || "lihat pesan"}`, 8000);
+        loadHistory();
+      }
+    } catch (err) {
+      clearInterval(state.poll);
+      toast(`Koneksi terputus: ${err.message}`);
+    }
+  };
+  tick();
+  state.poll = setInterval(tick, 2000);
+}
+
+async function showResult(job) {
+  $("resultBlock").classList.remove("hidden");
+  const stats = job.stats || {};
+  $("statDuration").textContent = stats.duration ? `${(stats.duration / 60).toFixed(1)}m` : "–";
+  $("statSize").textContent = stats.size_mb ? `${stats.size_mb} MB` : "–";
+  $("statRes").textContent = stats.resolution || "–";
+  $("statScenes").textContent = stats.scenes || "–";
+
+  const base = `/files/${job.id}`;
+  $("player").src = `${base}/video.mp4`;
+  $("btnDownload").href = `/api/jobs/${job.id}/download`;
+  $("btnSrt").href = `${base}/subtitles.srt`;
+  $("btnThumb").href = `${base}/thumbnail.jpg`;
+  $("thumbPreview").src = `${base}/thumbnail.jpg`;
+  $("thumbPreview").classList.remove("hidden");
+
+  try {
+    const text = await fetch(`${base}/description.txt`).then((r) => r.text());
+    $("description").value = text;
+  } catch {
+    $("description").value = "";
+  }
+}
+
+function adoptConfig(job) {
+  const cfg = job.config || {};
+  if (cfg.style) {
+    state.style = cfg.style;
+    document.querySelectorAll(".style-card")
+      .forEach((card) => card.classList.toggle("active", card.dataset.style === cfg.style));
+  }
+  if (cfg.aspect) $("aspect").value = cfg.aspect;
+  if (cfg.voice) $("voice").value = cfg.voice;
+  if (cfg.image_mode) $("imageMode").value = cfg.image_mode;
+  if (job.story && job.story.scenes?.length) {
+    state.story = job.story;
+    renderStory();
+    $("btnRender").textContent = "Buat ulang video";
+  }
+}
+
+/* ------------------------------------------------------------------ history */
+async function loadHistory() {
+  try {
+    const jobs = await api("/api/jobs");
+    $("jobList").innerHTML = jobs.map((job) => `
+      <li><button class="job-row ${job.status}" data-job="${job.id}">
+        <i class="dot"></i>
+        <span>${escapeHtml(job.title || job.message || job.id)}</span>
+        <em>${job.status === "done" ? `${Math.round((job.stats?.duration || 0) / 60)}m` : job.status}</em>
+      </button></li>`).join("");
+    $("jobList").onclick = (event) => {
+      const row = event.target.closest("[data-job]");
+      if (!row) return;
+      state.jobId = row.dataset.job;
+      const job = jobs.find((j) => j.id === state.jobId);
+      if (!job) return;
+      api(`/api/jobs/${job.id}`).then((full) => {
+        adoptConfig(full);
+        showProgress();
+        paintProgress(full);
+        if (full.status === "done") showResult(full);
+        if (full.status === "running") pollJob(full.id);
+      });
+    };
+  } catch { /* history is optional */ }
+}
+
+/* ------------------------------------------------------------------ init */
+async function init() {
+  await loadOptions();
+  bindSliders();
+
+  $("btnScript").onclick = generateScript;
+  $("btnRender").onclick = () => startRender(Boolean(state.story));
+  $("btnRenderStory").onclick = () => startRender(true);
+  $("btnRegen").onclick = generateScript;
+  $("btnAddScene").onclick = () => {
+    syncStoryFromDom();
+    const n = state.story.scenes.length + 1;
+    state.story.scenes.push({ heading: `Chapter ${n} · Babak baru`, narration: "", image_prompt: "" });
+    renderStory();
+  };
+  $("btnCopy").onclick = async () => {
+    await navigator.clipboard.writeText($("description").value);
+    toast("Deskripsi disalin.");
+  };
+
+  await loadHistory();
+  const running = (await api("/api/jobs").catch(() => []))[0];
+  if (running && running.status === "running") {
+    state.jobId = running.id;
+    showProgress();
+    pollJob(running.id);
+  }
+}
+
+init();
