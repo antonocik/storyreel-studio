@@ -84,9 +84,26 @@ def _provider() -> str:
     return "pollinations"
 
 
+_LAST_PROVIDER = {"name": ""}
+
+
 def provider_name() -> str:
     """Script backend that the current settings resolve to."""
     return _provider()
+
+
+def active_provider() -> str:
+    """Provider that answered the most recent request ('' before the first call)."""
+    return _LAST_PROVIDER["name"]
+
+
+def provider_chain() -> list[str]:
+    """Providers to try in order: the configured one, then the fallback."""
+    chain = [_provider()]
+    fallback = settings.llm_fallback.strip()
+    if fallback and fallback != "offline" and fallback not in chain:
+        chain.append(fallback)
+    return chain
 
 
 def model_name() -> str:
@@ -115,7 +132,10 @@ def _models(provider: str) -> list[str]:
         return [settings.gemini_text_model]
     if provider == "openai":
         return [settings.llm_model if settings.llm_model != "openai-fast" else "gpt-4o-mini"]
-    return list(dict.fromkeys([settings.llm_model, "openai"]))
+    preferred = settings.pollinations_model.strip()
+    if not preferred and not settings.llm_model.startswith("gpt-"):
+        preferred = settings.llm_model
+    return list(dict.fromkeys(m for m in (preferred, "openai-fast", "openai") if m))
 
 
 def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
@@ -137,13 +157,25 @@ def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
     return url, headers, payload
 
 
+_PERMANENT_HINTS = ("insufficient_quota", "credit_balance_exhausted", "invalid_api_key",
+                    "billing_hard_limit_reached", "account_deactivated", "quota")
+
+
+def _permanent(resp: httpx.Response) -> bool:
+    """Errors that will not clear by retrying the same provider."""
+    if resp.status_code in {401, 403}:
+        return True
+    body = resp.text.lower()
+    return any(hint in body for hint in _PERMANENT_HINTS)
+
+
 def _busy_error(code: int | str, detail: str = "") -> ScriptError:
     hint = _BUSY_HINTS.get(code, "permintaan ke penulis naskah gagal") if isinstance(code, int) else \
         "layanan penulis naskah tidak bisa dihubungi"
     message = (f"Penulis naskah gagal: {hint}"
                + (f" (HTTP {code})" if code else "")
-               + ". Coba lagi sebentar lagi, atau pasang GEMINI_API_KEY agar naskah "
-                 "dibuat oleh Gemini yang lebih stabil.")
+               + ". Coba lagi sebentar lagi, atau isi GEMINI_API_KEY / OPENAI_API_KEY "
+                 "agar naskah dibuat oleh provider yang lebih stabil.")
     if detail:
         message += f" Detail: {detail[:160]}"
     return ScriptError(message)
@@ -162,7 +194,22 @@ def _sleep_for(resp: httpx.Response, attempt: int) -> float:
 
 def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
           max_tokens: int = 4000, retries: int = 5) -> str:
-    provider = _provider()
+    chain = provider_chain()
+    last_error: ScriptError | None = None
+    for index, provider in enumerate(chain):
+        try:
+            return _chat_with(provider, messages, temperature=temperature,
+                              max_tokens=max_tokens, retries=retries)
+        except ScriptError as exc:
+            last_error = exc
+            if index + 1 < len(chain):
+                log.warning("llm: %s tidak bisa dipakai (%s); beralih ke %s",
+                            provider, str(exc)[:140], chain[index + 1])
+    raise last_error or ScriptError("Penulis naskah tidak tersedia.")
+
+
+def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: float = 0.9,
+               max_tokens: int = 4000, retries: int = 5) -> str:
     if provider == "offline":
         raise ScriptError("LLM offline: paste your own script instead of a brief.")
     busy = BUSY_STATUSES | ({402} if provider == "pollinations" else set())
@@ -176,6 +223,10 @@ def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
                 with httpx.Client(timeout=300) as client:
                     resp = client.post(url, json=payload, headers=headers)
                 if resp.status_code in busy:
+                    if _permanent(resp):
+                        log.warning("llm: %s menolak permanen (HTTP %s): %s",
+                                    provider, resp.status_code, resp.text[:160])
+                        raise _busy_error(resp.status_code, resp.text)
                     delay = _sleep_for(resp, attempt)
                     log.warning("llm: %s HTTP %s, retrying in %.0fs (attempt %s/%s)",
                                 model, resp.status_code, delay, attempt + 1, retries)
@@ -185,6 +236,7 @@ def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
                 if resp.status_code >= 400:
                     raise _busy_error(resp.status_code, resp.text)
                 data = resp.json()
+                _LAST_PROVIDER["name"] = provider
                 if provider == "gemini":
                     return _gemini_text(data)
                 return data["choices"][0]["message"]["content"]

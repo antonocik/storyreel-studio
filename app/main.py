@@ -130,6 +130,8 @@ async def options() -> dict[str, Any]:
         "aspects": [{"id": k, **v} for k, v in ASPECTS.items()],
         "providers": {
             "llm": llm.provider_name(),
+            "llm_active": llm.active_provider() or None,
+            "llm_fallback": settings.llm_fallback or None,
             "llm_model": llm.model_name(),
             "image": images.provider_name(),
             "image_model": images.model_name(),

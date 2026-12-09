@@ -36,8 +36,12 @@ aman dijalankan di container yang baru dibangun. Kunci API bisa ditulis di file
 
 Provider dipilih otomatis sesuai kunci yang tersedia:
 
-- **Naskah** — Gemini `gemini-2.5-flash` bila `GEMINI_API_KEY` ada; tanpa kunci
-  memakai endpoint chat gratis `openai-fast` lewat Pollinations.
+- **Naskah** — OpenAI `gpt-4o-mini` bila `OPENAI_API_KEY` ada, Gemini
+  `gemini-2.5-flash` bila hanya `GEMINI_API_KEY` yang ada; tanpa kunci memakai
+  endpoint chat gratis `openai-fast` lewat Pollinations. Isi `LLM_FALLBACK`
+  (mis. `pollinations`) agar naskah tetap jalan saat kuota OpenAI habis atau
+  kuncinya ditolak — percobaan pertama yang gagal permanen langsung dialihkan,
+  tanpa menunggu retry.
 - **Gambar** — Gemini `gemini-2.5-flash-image`, satu gambar per babak dengan rasio
   mengikuti format video; kalau kuota habis atau gambar ditolak, otomatis jatuh ke
   "latar sinematik instan" yang digambar lokal dengan Pillow.
@@ -81,11 +85,15 @@ babak untuk gambar Gemini.
 | `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung (mis. Gemini 3 Pro Image) |
 | `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati, lebih cepat & hemat |
 | `LLM_PROVIDER` | `auto` | `gemini`, `pollinations`, `openai`, `offline` |
-| `LLM_MODEL` | `openai-fast` | Model chat untuk jalur Pollinations/OpenAI |
+| `LLM_MODEL` | `openai-fast` | Model chat untuk jalur OpenAI/Gemini (`gpt-4o-mini` dipakai bila masih `openai-fast`) |
+| `LLM_FALLBACK` | – | Provider cadangan bila provider utama menolak permanen (mis. `pollinations`) |
+| `POLLINATIONS_MODEL` | – | Model untuk jalur Pollinations; default `openai-fast` |
 | `LLM_API_KEY` / `LLM_BASE_URL` | – | Endpoint chat OpenAI-compatible lain |
 | `IMAGE_PROVIDER` | `auto` | `gemini`, `openai`, `procedural` |
 | `POLLINATIONS_TOKEN` | – | Opsional, untuk jalur naskah cadangan |
-| `OPENAI_API_KEY` | – | Alternatif: `gpt-image-1` + chat |
+| `OPENAI_API_KEY` | – | Naskah `gpt-4o-mini` + gambar `gpt-image-*` |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Endpoint OpenAI-compatible |
+| `IMAGE_MODEL` | `gpt-image-1` | Model gambar OpenAI (`gpt-image-2` untuk akun baru) |
 | `IMAGE_MIN_INTERVAL` | `7` | Jeda antar permintaan gambar (detik) |
 | `MAX_SCENES` | `80` | Batas jumlah babak |
 

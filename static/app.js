@@ -76,7 +76,7 @@ async function loadOptions() {
 
   const p = options.providers;
   $("providerBadges").innerHTML = [
-    `<span class="badge">Naskah <b>${p.llm_model || p.llm}</b></span>`,
+    `<span class="badge" title="Naskah: ${p.llm}${p.llm_model ? ` (${p.llm_model})` : ""}${p.llm_fallback ? ` · fallback ${p.llm_fallback}` : ""}">Naskah <b>${p.llm_active || p.llm}</b></span>`,
     `<span class="badge">Gambar <b>${p.image_model || p.image}</b></span>`,
     `<span class="badge">Suara <b>edge-tts</b></span>`,
     `<span class="badge">Render <b>ffmpeg</b></span>`,

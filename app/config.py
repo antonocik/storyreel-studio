@@ -100,6 +100,8 @@ class Settings:
     llm_model: str = os.getenv("LLM_MODEL", "openai-fast")
     llm_base_url: str = os.getenv("LLM_BASE_URL", "https://text.pollinations.ai/openai")
     llm_api_key: str = os.getenv("LLM_API_KEY", "")
+    llm_fallback: str = os.getenv("LLM_FALLBACK", "")
+    pollinations_model: str = os.getenv("POLLINATIONS_MODEL", "")
     image_provider: str = os.getenv("IMAGE_PROVIDER", "auto")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
     gemini_base_url: str = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
