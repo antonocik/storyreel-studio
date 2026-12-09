@@ -126,7 +126,7 @@ Conventions worth keeping:
 
 ## Remote
 
-`origin` → https://github.com/antonocik/storyreel-studio (private, branch `master`).
+`origin` → https://github.com/antonocik/storyreel-studio (private, default branch `main`).
 The GitHub App token available in this environment is read-only, so pushes need a
 PAT supplied at run time (`git -c credential.helper=…`); never store it in
 `.git/config` or commit it.
