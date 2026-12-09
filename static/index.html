@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=10" />
+<link rel="stylesheet" href="/static/style.css?v=12" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>" />
 </head>
 <body>
@@ -34,6 +34,19 @@
       <textarea id="premise" rows="4" placeholder="Contoh: Seorang gadis yatim dirampas warisannya, lalu kembali sebagai pedagang kaya untuk membalas budi satu-satunya keluarga yang menolongnya."></textarea>
     </label>
     <div class="chips" id="premiseChips"></div>
+
+    <div class="ref-box">
+      <div class="ref-head">
+        <span>Referensi YouTube</span>
+        <small>struktur babak dibaca lewat yt-dlp</small>
+      </div>
+      <div class="ref-row">
+        <input id="refUrl" type="text" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" />
+        <button class="btn ghost" id="btnRef" type="button">Analisa</button>
+      </div>
+      <p class="ref-out" id="refOut" hidden></p>
+      <button class="btn ghost" id="btnRefApply" type="button" hidden>Pakai struktur ini</button>
+    </div>
 
     <div class="grid-2">
       <label class="field">
@@ -212,6 +225,6 @@
 </footer>
 
 <div class="toast" id="toast"></div>
-<script src="/static/app.js?v=11"></script>
+<script src="/static/app.js?v=12"></script>
 </body>
 </html>

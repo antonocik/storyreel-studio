@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import images, llm
+from . import images, llm, reference
 from .config import ASPECTS, JOBS_DIR, LANGUAGES, STYLES, VOICES, settings
 from .pipeline import Job, JobCancelled, run_job
 
@@ -83,6 +83,12 @@ class StoryPayload(BaseModel):
     language: str = "id"
 
 
+class ReferenceRequest(BaseModel):
+    url: str
+    with_captions: bool = False
+    lang: str = "en"
+
+
 class ScriptRequest(BaseModel):
     premise: str
     language: str = "id"
@@ -92,6 +98,7 @@ class ScriptRequest(BaseModel):
     words_per_scene: int = Field(150, ge=40, le=400)
     style: str = "period-drama"
     audience: str = "general audience, family friendly"
+    outline: list[str] = Field(default_factory=list)
 
 
 class RenderRequest(BaseModel):
@@ -160,6 +167,7 @@ async def make_script(req: ScriptRequest) -> dict[str, Any]:
         words_per_scene=req.words_per_scene,
         style_prompt=style["prompt"],
         audience=req.audience,
+        outline=[beat for beat in req.outline if beat.strip()],
     )
     if not brief.premise:
         raise HTTPException(400, "Premis cerita tidak boleh kosong.")
@@ -172,6 +180,16 @@ async def make_script(req: ScriptRequest) -> dict[str, Any]:
         sum(len(s["narration"].split()) for s in story.scenes) / llm.WORDS_PER_MINUTE, 1
     )
     return data
+
+
+@app.post("/api/reference")
+async def analyze_reference(req: ReferenceRequest) -> dict[str, Any]:
+    try:
+        return await run_in_threadpool(
+            reference.analyze, req.url, with_captions=req.with_captions, lang=req.lang
+        )
+    except reference.ReferenceError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.post("/api/jobs")
