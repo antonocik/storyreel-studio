@@ -223,6 +223,13 @@ def _mood(tone: str) -> str:
 # --------------------------------------------------------------------- pipeline
 
 async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None:
+    missing = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
+    if missing:
+        raise RuntimeError(
+            f"{', '.join(missing)} tidak ditemukan di server. Jalankan ./run.sh "
+            "(memasang ffmpeg otomatis) atau `apt-get install ffmpeg`, lalu ulangi render."
+        )
+
     work = job.dir
     if work.exists():
         shutil.rmtree(work)
