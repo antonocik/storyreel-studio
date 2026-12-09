@@ -23,6 +23,18 @@ dan tombol **↻** di riwayat render mengulang render dengan setelan yang sama.
 Opsi **Sorot kata** membuat subtitle bergaya karaoke: kata yang sedang dibaca
 berwarna emas, kata lain tetap putih.
 
+## Coba di browser (GitHub Pages)
+
+Versi statis berjalan penuh di browser tanpa server: naskah dari LLM, latar
+sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke,
+dan rekaman `.webm` via MediaRecorder.
+
+**https://antonocik.github.io/storyreel-studio/**
+
+Berkasnya ada di `docs/index.html` (satu file, tanpa build step). Yang tidak bisa
+dilakukan di browser: `edge-tts` (suara ikut terekam), gambar AI, dan `ffmpeg`
+(MP4/thumbnail final) — itu tetap butuh aplikasi Python di bawah.
+
 ## Cara menjalankan
 
 ```bash
