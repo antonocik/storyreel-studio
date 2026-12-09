@@ -37,6 +37,12 @@ def test_aspect_ratio_snaps_to_the_closest_preset():
     assert images._aspect_ratio(1080, 1080) == "1:1"
 
 
+def test_openai_image_size_stays_within_supported_set():
+    assert images._openai_size(1920, 1080) == "1536x1024"
+    assert images._openai_size(1080, 1920) == "1024x1536"
+    assert images._openai_size(1080, 1080) == "1024x1024"
+
+
 def test_config_presets_are_complete():
     assert all({"id", "label", "lang"} <= set(voice) for voice in VOICES)
     assert all({"code", "label", "voice"} <= set(lang) for lang in LANGUAGES)
