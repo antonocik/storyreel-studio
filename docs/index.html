@@ -291,6 +291,38 @@
     </div>
 
     <details class="llm" open>
+      <summary>Latar · AI video</summary>
+      <div class="llm-body">
+        <div class="row">
+          <label class="field">
+            <span>Sumber latar</span>
+            <select id="mediaMode">
+              <option value="video" selected>Video AI (Pollinations)</option>
+              <option value="image">Gambar AI + gerak</option>
+              <option value="procedural">Prosedural (tanpa AI)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Model video</span>
+            <select id="videoModel">
+              <option value="alibaba/wan-2.2-fast" selected>Wan 2.2 fast · 5s</option>
+              <option value="alibaba/wan-3.0">Wan 3.0 · 720p</option>
+              <option value="bytedance/seedance-2.5-flash">Seedance 2.5 flash</option>
+              <option value="google/veo-3.1-fast">Veo 3.1 fast</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Pollinations API key</span>
+          <input type="password" id="mediaKey" placeholder="sk_…" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="check"><input type="checkbox" id="rememberMedia"> <span>Ingat kunci di browser ini</span></label>
+        <p class="field-note">Video AI butuh kunci Pollinations (gratis di enter.pollinations.ai). Tanpa kunci, latar jatuh ke gambar AI (dibatasi 1 gambar / 45 detik), lalu ke latar prosedural.</p>
+        <button class="ghost" id="prepMedia" type="button" style="margin-top:10px">Siapkan latar sekarang</button>
+      </div>
+    </details>
+
+    <details class="llm" open>
       <summary>Penulis naskah · OpenAI</summary>
       <div class="llm-body">
         <label class="field">
@@ -659,14 +691,158 @@
     const scene = state.scenes[state.idx];
     if (!scene) return;
     const pal = PALETTES[$("#style").value] || PALETTES.period;
-    const art = renderArt(state.story.seed, pal, state.idx);
-    const zoom = 1.04 + 0.05 * Math.min(1, t / Math.max(1, state.sceneDur));
-    const dw = W * zoom, dh = H * zoom;
+    const progress = Math.min(1, t / Math.max(1, state.sceneDur));
     ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(art, (W - dw) / 2, (H - dh) / 2, dw, dh);
+
+    if (scene.video && scene.video.readyState >= 2) {
+      drawCover(scene.video, 1.02 + 0.03 * progress);
+    } else if (scene.image) {
+      drawCover(scene.image, 1.05 + 0.07 * progress);
+    } else {
+      const art = renderArt(state.story.seed, pal, state.idx);
+      const zoom = 1.04 + 0.05 * progress;
+      const dw = W * zoom, dh = H * zoom;
+      ctx.drawImage(art, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    }
+
     if (state.mode === "title") { drawTitleCard(t, pal); return; }
     drawChapterCard(scene, state.idx, pal, t);
+
+    const scrim = ctx.createLinearGradient(0, H * 0.6, 0, H);
+    scrim.addColorStop(0, "rgba(0,0,0,0)");
+    scrim.addColorStop(1, "rgba(0,0,0,.58)");
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, H * 0.6, W, H * 0.4);
     drawSubtitles(scene.narration, state.word, pal);
+  }
+
+  // ---------------------------------------------------------------- latar AI
+
+  const MEDIA_STYLE = {
+    period: "period drama, warm golden light, 19th century village",
+    thriller: "neo-noir thriller, cold blue night, rain",
+    fantasy: "dark fantasy, purple mist, ancient forest",
+    watercolor: "watercolor storybook illustration, soft pastel",
+  };
+
+  const mediaKey = () => $("#mediaKey").value.trim();
+
+  function saveMediaKey() {
+    try {
+      if ($("#rememberMedia").checked && mediaKey()) localStorage.setItem("srs.pollinations", mediaKey());
+      else localStorage.removeItem("srs.pollinations");
+    } catch (err) { /* storage can be blocked */ }
+  }
+
+  function visualPrompt(scene) {
+    const style = MEDIA_STYLE[$("#style").value] || MEDIA_STYLE.period;
+    const base = scene.visual || scene.narration.split(/(?<=\.)\s/)[0].slice(0, 180);
+    return `${base}, ${style}, cinematic, 35mm film, no text, no watermark`;
+  }
+
+  const mediaSeed = (scene) => hash(scene.narration) % 99991;
+
+  function mediaError(status) {
+    if (status === 401) return "Kunci Pollinations tidak valid (401).";
+    if (status === 402) return "Kuota gambar gratis Pollinations habis (402), tunggu sebentar.";
+    if (status === 429) return "Kena rate limit Pollinations (429).";
+    if (status === 503) return "Server Pollinations penuh (503), coba lagi.";
+    return `Pollinations membalas ${status}`;
+  }
+
+  async function fetchMedia(url, expect, attempts = 3) {
+    const key = mediaKey();
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      const res = await fetch(url, key ? { headers: { Authorization: `Bearer ${key}` } } : {});
+      if (res.ok) {
+        const blob = await res.blob();
+        if (expect === "video" && !blob.type.startsWith("video")) throw new Error("jawaban bukan video");
+        if (expect === "image" && !blob.type.startsWith("image")) throw new Error("jawaban bukan gambar");
+        return blob;
+      }
+      const retryable = res.status === 402 || res.status === 429 || res.status === 503;
+      if (!retryable || attempt === attempts) throw new Error(mediaError(res.status));
+      const wait = res.status === 402 ? 45000 : 20000;
+      $("#status").textContent = `Pollinations sibuk (${res.status}), menunggu ${Math.round(wait / 1000)} detik lalu coba lagi…`;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    throw new Error("Pollinations tidak menjawab");
+  }
+
+  async function makeVideo(scene) {
+    const params = new URLSearchParams({
+      model: $("#videoModel").value,
+      duration: "5",
+      width: "1280",
+      height: "720",
+      seed: String(mediaSeed(scene)),
+      nologo: "true",
+    });
+    const blob = await fetchMedia(`https://gen.pollinations.ai/video/${encodeURIComponent(visualPrompt(scene))}?${params}`, "video");
+    const el = document.createElement("video");
+    el.muted = true;
+    el.loop = true;
+    el.playsInline = true;
+    el.src = URL.createObjectURL(blob);
+    await new Promise((resolve, reject) => {
+      el.onloadeddata = resolve;
+      el.onerror = () => reject(new Error("klip tidak bisa dibaca"));
+    });
+    el.play().catch(() => {});
+    return el;
+  }
+
+  async function makeImage(scene) {
+    const params = new URLSearchParams({
+      width: "1280",
+      height: "720",
+      nologo: "true",
+      seed: String(mediaSeed(scene)),
+    });
+    const blob = await fetchMedia(`https://image.pollinations.ai/prompt/${encodeURIComponent(visualPrompt(scene))}?${params}`, "image");
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
+    return img;
+  }
+
+  async function prepareMedia(token) {
+    const mode = $("#mediaMode").value;
+    if (mode === "procedural" || !state.scenes.length) return;
+    const useVideo = mode === "video" && Boolean(mediaKey());
+    if (mode === "video" && !useVideo) toast("Video AI butuh kunci Pollinations — latar memakai gambar AI.");
+
+    for (let i = 0; i < state.scenes.length; i++) {
+      if (token !== state.token) return;
+      const scene = state.scenes[i];
+      if (scene.video || scene.image) continue;
+      const label = `${i + 1}/${state.scenes.length}`;
+      if (useVideo) {
+        $("#status").textContent = `Membuat video latar ${label}… (30-90 detik per babak)`;
+        try {
+          scene.video = await makeVideo(scene);
+          continue;
+        } catch (err) {
+          console.warn(`video latar ${i} gagal:`, err);
+        }
+      }
+      $("#status").textContent = `Membuat gambar latar ${label}…`;
+      try {
+        scene.image = await makeImage(scene);
+      } catch (err) {
+        console.warn(`gambar latar ${i} gagal:`, err);
+        scene.mediaFailed = err.message;
+      }
+    }
+    if (token === state.token) $("#status").textContent = "Latar AI siap.";
+  }
+
+  function drawCover(src, zoom) {
+    const sw = src.videoWidth || src.naturalWidth || W;
+    const sh = src.videoHeight || src.naturalHeight || H;
+    const scale = Math.max(W / sw, H / sh) * zoom;
+    const dw = sw * scale, dh = sh * scale;
+    ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
   }
 
   // ---------------------------------------------------------------- music
@@ -799,6 +975,13 @@
     state.playing = true;
     $("#play").disabled = true;
     $("#stop").disabled = false;
+
+    if ($("#mediaMode").value !== "procedural") {
+      $("#status").textContent = "Menyiapkan latar AI…";
+      await prepareMedia(token);
+      if (token !== state.token) return;
+    }
+
     startMusic();
 
     state.sceneStarts = [];
@@ -865,7 +1048,7 @@ Rules: original fiction only, family friendly, present tense, short sentences,
 each chapter ends on a hook. No headings inside the narration, no markdown.
 
 Return ONLY this JSON and nothing else:
-{"title":"max 70 chars","logline":"one sentence","chapters":[{"heading":"short chapter title","narration":"spoken narration"}]}`;
+{"title":"max 70 chars","logline":"one sentence","chapters":[{"heading":"short chapter title","narration":"spoken narration","visual":"English prompt for the background shot: subject, setting, light, mood, under 30 words, no text"}]}`;
 
   function extractJson(text) {
     const clean = String(text).replace(/```json|```/g, "").trim();
@@ -926,6 +1109,7 @@ Return ONLY this JSON and nothing else:
     state.scenes = chapters.slice(0, count).map((chapter, index) => ({
       heading: String(chapter.heading || `Babak ${index + 1}`).trim(),
       narration: String(chapter.narration).replace(/\s+/g, " ").trim(),
+      visual: String(chapter.visual || "").replace(/\s+/g, " ").trim(),
     }));
     state.art.clear();
     renderChapters();
@@ -1036,7 +1220,11 @@ Return ONLY this JSON and nothing else:
       const narration = id
         ? `${premise.replace(/\.$/, "")}. ${beats[i % beats.length]} Setiap langkah terasa lebih berat dari sebelumnya, tetapi berhenti bukan pilihan. Malam itu lampu beranda menyala lebih lama dari biasanya, seperti menunggu seseorang pulang.`
         : `${premise.replace(/\.$/, "")}. ${beats[i % beats.length]} Every step feels heavier than the last, but stopping is not an option. That night the porch light burned longer than usual, as if waiting for someone to come home.`;
-      chapters.push({ heading: id ? `Babak ${i + 1}` : `Chapter ${i + 1}`, narration });
+      chapters.push({
+        heading: id ? `Babak ${i + 1}` : `Chapter ${i + 1}`,
+        narration,
+        visual: "A small wooden house at dusk in a rural village, warm lamp light, mist over the fields, cinematic",
+      });
     }
     return { title: premise.split(/[,.]/)[0].slice(0, 70), logline: premise, chapters };
   }
@@ -1218,6 +1406,24 @@ Return ONLY this JSON and nothing else:
     $("#model").addEventListener("change", () => { refreshLlmBadge(); saveKey(); });
     $("#remember").addEventListener("change", saveKey);
     $("#offline").addEventListener("click", useOfflineStory);
+    try {
+      const savedMedia = localStorage.getItem("srs.pollinations");
+      if (savedMedia) { $("#mediaKey").value = savedMedia; $("#rememberMedia").checked = true; }
+    } catch (err) { /* ignore */ }
+    $("#mediaKey").addEventListener("input", saveMediaKey);
+    $("#rememberMedia").addEventListener("change", saveMediaKey);
+    $("#mediaMode").addEventListener("change", () => {
+      if ($("#mediaMode").value === "video" && !mediaKey()) {
+        toast("Video AI butuh kunci Pollinations; tanpa kunci dipakai gambar AI.");
+      }
+    });
+    $("#prepMedia").addEventListener("click", async () => {
+      if (!state.scenes.length) { toast("Buat cerita dulu."); return; }
+      $("#prepMedia").disabled = true;
+      await prepareMedia(state.token);
+      $("#prepMedia").disabled = false;
+      drawPreview();
+    });
     $("#testKey").addEventListener("click", async () => {
       $("#testKey").disabled = true;
       const result = await checkKey();
