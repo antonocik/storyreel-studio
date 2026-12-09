@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import llm
+from . import images, llm
 from .config import ASPECTS, JOBS_DIR, LANGUAGES, STYLES, VOICES, settings
 from .pipeline import Job, JobCancelled, run_job
 
@@ -124,9 +124,10 @@ async def options() -> dict[str, Any]:
         "styles": [{"id": s["id"], "label": s["label"]} for s in STYLES],
         "aspects": [{"id": k, **v} for k, v in ASPECTS.items()],
         "providers": {
-            "llm": "openai" if settings.openai_api_key else settings.llm_provider,
-            "llm_model": settings.llm_model,
-            "image": "openai" if settings.openai_api_key else "pollinations",
+            "llm": llm.provider_name(),
+            "llm_model": llm.model_name(),
+            "image": images.provider_name(),
+            "image_model": images.model_name(),
             "tts": "edge-tts",
             "max_scenes": settings.max_scenes,
         },

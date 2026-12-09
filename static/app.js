@@ -77,10 +77,17 @@ async function loadOptions() {
   const p = options.providers;
   $("providerBadges").innerHTML = [
     `<span class="badge">Naskah <b>${p.llm_model || p.llm}</b></span>`,
-    `<span class="badge">Gambar <b>${p.image}</b></span>`,
+    `<span class="badge">Gambar <b>${p.image_model || p.image}</b></span>`,
     `<span class="badge">Suara <b>edge-tts</b></span>`,
     `<span class="badge">Render <b>ffmpeg</b></span>`,
   ].join("");
+
+  const aiOption = document.querySelector('#imageMode option[value="ai"]');
+  if (aiOption) {
+    aiOption.textContent = p.image === "gemini" || p.image === "openai"
+      ? `${p.image_model || p.image} · ±10 detik per babak`
+      : "AI image · butuh GEMINI_API_KEY";
+  }
 }
 
 /* ------------------------------------------------------------------ sliders */

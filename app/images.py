@@ -5,22 +5,24 @@ import asyncio
 import base64
 import hashlib
 import io
+import logging
 import math
 import random
 import threading
 import re
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 import httpx
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 
 from .config import settings
 
+log = logging.getLogger(__name__)
+
 
 class _RateGate:
-    """Pollinations' free tier allows one image every ~45s per IP.
+    """Spaces image requests out; Gemini's free tier is per-minute rate limited.
 
     A thread lock (not asyncio.Lock) keeps this safe across the short-lived event
     loops each render job creates, and across worker threads.
@@ -46,40 +48,59 @@ def _seed(prompt: str, index: int) -> int:
     return int(hashlib.sha1(f"{prompt}:{index}".encode()).hexdigest()[:8], 16)
 
 
-async def _pollinations(prompt: str, width: int, height: int, seed: int) -> bytes:
-    params = {
-        "width": width,
-        "height": height,
-        "seed": seed,
-        "nologo": "true",
-        "model": "flux",
+GEMINI_ASPECTS = ("21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16")
+
+
+def _aspect_ratio(width: int, height: int) -> str:
+    target = width / height
+    return min(GEMINI_ASPECTS, key=lambda a: abs(
+        int(a.split(":")[0]) / int(a.split(":")[1]) - target))
+
+
+def _retry_delay(body: str, attempt: int) -> float:
+    match = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', body)
+    if match:
+        return min(float(match.group(1)) + 1, 90)
+    return min(6 + attempt * 8, 60)
+
+
+async def _gemini_image(prompt: str, width: int, height: int) -> bytes:
+    url = (f"{settings.gemini_base_url.rstrip('/')}"
+           f"/models/{settings.gemini_image_model}:generateContent")
+    image_config = {"aspectRatio": _aspect_ratio(width, height)}
+    if settings.gemini_image_size:
+        image_config["imageSize"] = settings.gemini_image_size
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt[:4000]}]}],
+        "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": image_config},
     }
-    headers = {}
-    if settings.pollinations_token:
-        headers["Authorization"] = f"Bearer {settings.pollinations_token}"
-    url = "https://image.pollinations.ai/prompt/" + quote(prompt[:900], safe="")
+    headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
     last = "unknown error"
     for attempt in range(4):
         _gate.wait()
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(150, connect=15),
-                                         follow_redirects=True) as client:
-                resp = await client.get(url, params=params, headers=headers)
-            if resp.status_code == 200 and len(resp.content) > 8000:
-                return resp.content
-            last = f"HTTP {resp.status_code}: {resp.text[:160]}"
-            if resp.status_code in (402, 429):
-                await asyncio.sleep(_retry_after(resp.text) + 3)
-                continue
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
+                resp = await client.post(url, json=payload, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                for candidate in data.get("candidates", []):
+                    for part in candidate.get("content", {}).get("parts", []):
+                        blob = part.get("inlineData") or part.get("inline_data") or {}
+                        if blob.get("data"):
+                            return base64.b64decode(blob["data"])
+                reason = (data.get("promptFeedback") or {}).get("blockReason") \
+                    or (data.get("candidates") or [{}])[0].get("finishReason") or "empty response"
+                raise RuntimeError(f"Gemini returned no image ({reason})")
+            last = f"HTTP {resp.status_code}: {resp.text[:200]}"
+            if resp.status_code not in (429, 500, 502, 503, 504):
+                raise RuntimeError(f"Gemini image rejected the request ({last})")
+            await asyncio.sleep(_retry_delay(resp.text, attempt))
+        except RuntimeError:
+            raise
         except Exception as exc:  # noqa: BLE001
             last = f"{type(exc).__name__}: {exc}"
-            await asyncio.sleep(5 + attempt * 5)
-    raise RuntimeError(f"Pollinations image failed ({last})")
-
-
-def _retry_after(body: str) -> float:
-    match = re.search(r"retry after (\d+(?:\.\d+)?)s", body, re.IGNORECASE)
-    return float(match.group(1)) if match else 20.0
+            await asyncio.sleep(4 + attempt * 4)
+    raise RuntimeError(f"Gemini image failed ({last})")
 
 
 async def _openai_image(prompt: str, width: int, height: int) -> bytes:
@@ -286,12 +307,6 @@ def fit_cover(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     return img.crop((left, top, left + w, top + h))
 
 
-def _trim_watermark(img: Image.Image) -> Image.Image:
-    """Pollinations stamps a logo in the bottom-right corner of free renders."""
-    w, h = img.size
-    return img.crop((0, 0, w, int(h * 0.935)))
-
-
 def _polish(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     img = fit_cover(img.convert("RGB"), size)
     img = ImageEnhance.Color(img).enhance(1.05)
@@ -299,23 +314,44 @@ def _polish(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     return img
 
 
+def provider_name() -> str:
+    """Image backend that the current settings resolve to."""
+    chosen = settings.image_provider
+    if chosen == "auto":
+        chosen = "gemini" if settings.gemini_api_key else (
+            "openai" if settings.openai_api_key else "procedural")
+    if chosen == "ai":
+        chosen = "gemini"
+    if chosen == "gemini" and not settings.gemini_api_key:
+        chosen = "procedural"
+    return chosen
+
+
+def model_name() -> str:
+    """Model name for the resolved image backend, empty for procedural art."""
+    provider = provider_name()
+    if provider == "gemini":
+        return settings.gemini_image_model
+    if provider == "openai":
+        return settings.image_model
+    return ""
+
+
 async def make_scene_image(prompt: str, out_path: Path, size: tuple[int, int],
                            *, index: int = 0, palette=None, style_id: str = "") -> dict:
-    """Return {'path', 'source'} where source is 'ai' or 'procedural'."""
+    """Return {'path', 'source'} where source is the backend name or 'procedural'."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    provider = settings.image_provider
-    if provider == "auto":
-        provider = "openai" if settings.openai_api_key else "pollinations"
+    provider = provider_name()
 
-    if provider in {"pollinations", "openai"}:
+    if provider in {"gemini", "openai"}:
         try:
             raw = (await _openai_image(prompt, *size) if provider == "openai"
-                   else await _pollinations(prompt, size[0], size[1], _seed(prompt, index)))
-            img = _trim_watermark(Image.open(io.BytesIO(raw)).convert("RGB"))
+                   else await _gemini_image(prompt, size[0], size[1]))
+            img = Image.open(io.BytesIO(raw)).convert("RGB")
             _polish(img, size).save(out_path, "JPEG", quality=92)
             return {"path": str(out_path), "source": provider}
-        except Exception:  # noqa: BLE001 - fall through to procedural art
-            pass
+        except Exception as exc:  # noqa: BLE001 - fall through to procedural art
+            log.warning("image: %s failed (%s), using procedural art", provider, exc)
 
     art = procedural_art(f"{prompt}::{style_id}", size, palette, index=index)
     _polish(art, size).save(out_path, "JPEG", quality=92)
