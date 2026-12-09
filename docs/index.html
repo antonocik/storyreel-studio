@@ -1,0 +1,1079 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StoryReel Studio — Web Edition</title>
+<meta name="description" content="Ubah satu premis jadi cerita bersuara, subtitle karaoke, dan video — langsung di browser.">
+<style>
+  :root {
+    --bg: #08090c;
+    --surface: rgba(255, 255, 255, 0.03);
+    --surface-2: rgba(255, 255, 255, 0.055);
+    --line: rgba(255, 255, 255, 0.075);
+    --line-2: rgba(255, 255, 255, 0.14);
+    --ink: #f1f3f8;
+    --ink-dim: #a4adbe;
+    --ink-faint: #6c7587;
+    --accent: #f5a524;
+    --accent-bright: #ffc46b;
+    --accent-ink: #1a1206;
+    --green: #4ade80;
+    --red: #f87171;
+    --r-sm: 12px;
+    --r: 16px;
+    --r-lg: 22px;
+    --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 520px at 88% -8%, rgba(245, 165, 36, 0.1), transparent 62%),
+      radial-gradient(760px 480px at 2% 2%, rgba(99, 102, 241, 0.1), transparent 58%),
+      var(--bg);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-bright); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 14px clamp(16px, 3vw, 40px);
+    background: rgba(8, 9, 12, 0.82);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .mark {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(150deg, var(--accent-bright), #e0821a);
+    color: var(--accent-ink); font-size: 17px; font-weight: 800;
+    box-shadow: 0 10px 26px -14px rgba(245, 165, 36, 0.9);
+  }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+  .brand p { margin: 0; font-size: 12px; color: var(--ink-faint); }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 12px; border-radius: 999px; font-size: 12px;
+    color: var(--ink-dim); background: var(--surface); border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .badge b { color: var(--ink); font-weight: 600; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+
+  main {
+    max-width: 1440px; margin: 0 auto;
+    padding: clamp(18px, 3vw, 34px) clamp(16px, 3vw, 40px) 80px;
+    display: grid; gap: 20px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: start;
+  }
+  @media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } }
+
+  .panel {
+    background: linear-gradient(180deg, var(--surface-2), var(--surface));
+    border: 1px solid var(--line); border-radius: var(--r-lg);
+    padding: 20px; box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 40px 80px -60px #000;
+  }
+  .panel > header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .step {
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
+    background: rgba(245, 165, 36, 0.14); color: var(--accent-bright);
+    font-size: 12px; font-weight: 700; flex: none;
+  }
+  .panel h2 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+  .panel h2 small { display: block; font-weight: 400; font-size: 12px; color: var(--ink-faint); }
+
+  label.field { display: block; margin-bottom: 14px; }
+  label.field > span {
+    display: block; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase;
+    color: var(--ink-faint); margin-bottom: 7px; font-weight: 600;
+  }
+  textarea, input[type="text"], select {
+    width: 100%; font: inherit; color: var(--ink);
+    background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line-2);
+    border-radius: var(--r-sm); padding: 11px 13px; outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  textarea { min-height: 92px; resize: vertical; line-height: 1.6; }
+  textarea:focus, input:focus, select:focus {
+    border-color: rgba(245, 165, 36, 0.55); box-shadow: 0 0 0 3px rgba(245, 165, 36, 0.12);
+  }
+  .row { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin: -4px 0 16px; }
+  .chip {
+    font: inherit; font-size: 12px; color: var(--ink-dim); cursor: pointer;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 11px; text-align: left;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .chip:hover { color: var(--ink); border-color: var(--line-2); background: var(--surface-2); }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+  button {
+    font: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
+    border-radius: var(--r-sm); padding: 10px 16px; border: 1px solid var(--line-2);
+    background: var(--surface-2); color: var(--ink); transition: transform .12s, background .15s;
+  }
+  button:hover:not(:disabled) { background: rgba(255,255,255,.09); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary {
+    background: linear-gradient(160deg, var(--accent-bright), var(--accent));
+    color: var(--accent-ink); border-color: transparent;
+  }
+  button.ghost { background: transparent; }
+  .hint { font-size: 12px; color: var(--ink-faint); margin: 12px 0 0; }
+
+  .stage-wrap {
+    position: relative; border-radius: var(--r); overflow: hidden;
+    border: 1px solid var(--line-2); background: #05070a;
+    aspect-ratio: 16 / 9;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .stage-empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px; text-align: center;
+    color: var(--ink-faint); font-size: 13px; padding: 24px;
+  }
+  .stage-empty b { color: var(--ink-dim); }
+  .progress {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    background: rgba(255,255,255,.08);
+  }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s linear; }
+  .rec-dot {
+    position: absolute; top: 12px; right: 12px; display: none; align-items: center; gap: 7px;
+    font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    background: rgba(0,0,0,.6); border: 1px solid rgba(248,113,113,.5); color: #fca5a5;
+    padding: 5px 10px; border-radius: 999px;
+  }
+  .rec-dot.on { display: inline-flex; }
+  .rec-dot i { width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: pulse 1.1s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .stat {
+    flex: 1 1 110px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-sm); padding: 9px 12px; min-width: 0;
+  }
+  .stat b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat span { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint); }
+
+  .chapters { grid-column: 1 / -1; }
+  .chapter {
+    background: rgba(0,0,0,.22); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 14px; margin-bottom: 12px;
+  }
+  .chapter header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .chapter header .num {
+    width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center;
+    font-size: 11px; font-weight: 700; color: var(--accent-bright);
+    background: rgba(245,165,36,.13); flex: none;
+  }
+  .chapter input { font-weight: 600; }
+  .chapter textarea { min-height: 84px; margin-top: 8px; }
+  .chapter .words { font-size: 11px; color: var(--ink-faint); white-space: nowrap; }
+
+  footer {
+    grid-column: 1 / -1; font-size: 12px; color: var(--ink-faint);
+    border-top: 1px solid var(--line); padding-top: 18px;
+  }
+  footer p { margin: 0 0 8px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--ink-dim); }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px);
+    background: #14161c; border: 1px solid var(--line-2); color: var(--ink);
+    padding: 11px 18px; border-radius: 999px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50;
+    max-width: min(90vw, 520px); text-align: center;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mark">▶</div>
+    <div>
+      <h1>StoryReel Studio <span style="color:var(--ink-faint);font-weight:400">· Web Edition</span></h1>
+      <p>Premis → cerita → narasi → subtitle karaoke → video, semuanya di browser.</p>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="badge"><span class="dot"></span>Naskah <b id="llmBadge">pollinations</b></span>
+    <span class="badge"><span class="dot"></span>Narasi <b id="voiceBadge">Web Speech</b></span>
+    <span class="badge"><span class="dot"></span>Render <b>canvas</b></span>
+    <a class="badge" href="https://github.com/antonocik/storyreel-studio" target="_blank" rel="noopener">Repo ↗</a>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <header>
+      <div class="step">1</div>
+      <h2>Rancang cerita <small>Satu premis, lalu biarkan penulis naskah bekerja.</small></h2>
+    </header>
+
+    <label class="field">
+      <span>Premis cerita</span>
+      <textarea id="premise" placeholder="Contoh: Seorang gadis yatim dirampas warisannya, lalu kembali sebagai pedagang kaya untuk membalas budi satu-satunya keluarga yang menolongnya."></textarea>
+    </label>
+
+    <div class="chips" id="chips"></div>
+
+    <div class="row">
+      <label class="field">
+        <span>Bahasa</span>
+        <select id="language">
+          <option value="id">Bahasa Indonesia</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Jumlah babak</span>
+        <select id="scenes">
+          <option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row">
+      <label class="field">
+        <span>Gaya visual</span>
+        <select id="style">
+          <option value="period">Period drama (hangat)</option>
+          <option value="thriller">Misteri / thriller (dingin)</option>
+          <option value="fantasy">Fantasi (ungu)</option>
+          <option value="watercolor">Watercolor storybook</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Panjang narasi / babak</span>
+        <select id="words">
+          <option value="55">± 55 kata (pendek)</option>
+          <option value="90" selected>± 90 kata (sedang)</option>
+          <option value="130">± 130 kata (panjang)</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="generate">Buat cerita</button>
+      <button class="ghost" id="demo">Isi contoh</button>
+    </div>
+    <p class="hint" id="status">Naskah dibuat lewat text.pollinations.ai. Kalau jaringan diblokir, cerita cadangan lokal dipakai.</p>
+  </section>
+
+  <section class="panel">
+    <header>
+      <div class="step">2</div>
+      <h2>Putar &amp; unduh <small>Video dirender ke canvas, subtitle dibakar langsung.</small></h2>
+    </header>
+
+    <div class="stage-wrap">
+      <canvas id="stage" width="1280" height="720"></canvas>
+      <div class="stage-empty" id="stageEmpty">Belum ada cerita. Tulis premis di kiri lalu tekan <b>Buat cerita</b>.</div>
+      <div class="rec-dot" id="recDot"><i></i>merekam</div>
+      <div class="progress"><i id="bar"></i></div>
+    </div>
+
+    <div class="actions" style="margin-top:14px">
+      <button class="primary" id="play" disabled>Putar</button>
+      <button id="stop" disabled>Berhenti</button>
+      <button id="record" disabled>Rekam .webm</button>
+      <button class="ghost" id="srt" disabled>Unduh SRT</button>
+      <button class="ghost" id="script" disabled>Unduh naskah</button>
+      <button class="ghost" id="thumb" disabled>Thumbnail</button>
+    </div>
+
+    <div class="meta">
+      <div class="stat"><b id="mTitle">—</b><span>Judul</span></div>
+      <div class="stat"><b id="mScenes">0</b><span>Babak</span></div>
+      <div class="stat"><b id="mWords">0</b><span>Kata</span></div>
+      <div class="stat"><b id="mTime">0:00</b><span>Durasi</span></div>
+    </div>
+    <p class="hint" id="voiceHint">Suara memakai mesin TTS bawaan browser — hasil rekaman berisi musik + subtitle, tanpa suara narator.</p>
+  </section>
+
+  <section class="panel chapters">
+    <header>
+      <div class="step">3</div>
+      <h2>Naskah <small>Sunting bebas; perubahan langsung dipakai saat diputar.</small></h2>
+    </header>
+    <div id="chapterList"></div>
+  </section>
+
+  <footer>
+    <p><b>Web Edition</b> menjalankan seluruh pipeline di browser: naskah dari LLM, latar sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke dibakar ke gambar, dan rekaman memakai MediaRecorder.</p>
+    <p>Butuh MP4 dengan narasi <code>edge-tts</code>, gambar AI, thumbnail, dan deskripsi YouTube? Jalankan aplikasi penuhnya: <a href="https://github.com/antonocik/storyreel-studio#cara-menjalankan" target="_blank" rel="noopener">instruksi di README</a>.</p>
+  </footer>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (sel) => document.querySelector(sel);
+  const stage = $("#stage");
+  const ctx = stage.getContext("2d");
+  const W = stage.width, H = stage.height;
+
+  const PALETTES = {
+    period:    { sky: ["#150e06", "#42240f", "#8a5326"], sun: "#f7c96a", hills: ["#2b1b0e", "#1c1209", "#100a05"], water: "#1e1108", accent: "#f5a524" },
+    thriller:  { sky: ["#04070d", "#0c1a2b", "#1d3a58"], sun: "#9fc7ff", hills: ["#0b1520", "#070f19", "#04090f"], water: "#06101b", accent: "#7fb3ff" },
+    fantasy:   { sky: ["#0b0516", "#2a1140", "#5c2a70"], sun: "#f0b3ff", hills: ["#1a0f2a", "#110a1e", "#090512"], water: "#120921", accent: "#c084fc" },
+    watercolor:{ sky: ["#f6ead9", "#eccdb4", "#d7a184"], sun: "#fff6e6", hills: ["#b28a68", "#8a6a4f", "#6b5140"], water: "#c9a98f", accent: "#c98f5a" },
+  };
+
+  const SAMPLES = [
+    "Gadis yatim dirampas warisannya, lalu kembali sebagai pedagang kaya untuk membalas budi keluarga yang menolongnya.",
+    "Nelayan miskin menemukan gua berlian, tetapi setiap permata membawa kutukan bagi desanya.",
+    "Tukang masak desa diangkat jadi kepala rumah tangga bangsawan, dan harus memilih antara hormat dan harga diri.",
+    "Putri yang dibuang lahir kembali di keluarga pedagang dan perlahan mengingat masa lalunya.",
+  ];
+
+  const state = {
+    story: null,
+    scenes: [],
+    sceneStarts: [],
+    playing: false,
+    recording: false,
+    idx: 0,
+    sceneStart: 0,
+    sceneDur: 0,
+    word: -1,
+    elapsed: 0,
+    total: 0,
+    raf: 0,
+    token: 0,
+    mode: "title",
+    art: new Map(),
+    music: null,
+    recorder: null,
+  };
+
+  // ---------------------------------------------------------------- helpers
+
+  const toast = (msg) => {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("on"), 2800);
+  };
+
+  const hash = (str) => {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  };
+
+  const rngFrom = (seed) => () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const words = (text) => (text || "").trim().split(/\s+/).filter(Boolean);
+  const clock = (sec) => {
+    sec = Math.max(0, Math.round(sec));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  };
+  const stamp = (sec) => {
+    sec = Math.max(0, Math.round(sec));
+    return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+  };
+  const TITLE_SECONDS = 3.2;
+  const sceneLength = (narration) => Math.max(3.2, words(narration).length * 0.42 + 1.4);
+
+  // ---------------------------------------------------------------- art
+
+  const circle = (c, x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
+
+  function renderArt(seed, pal, index) {
+    const key = `${seed}:${index}:${$("#style").value}`;
+    if (state.art.has(key)) return state.art.get(key);
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const g = canvas.getContext("2d");
+    const rand = rngFrom(seed + index * 7919);
+
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, pal.sky[0]);
+    sky.addColorStop(0.55, pal.sky[1]);
+    sky.addColorStop(1, pal.sky[2]);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, H);
+
+    const sunX = W * (0.18 + rand() * 0.64);
+    const sunY = H * (0.16 + rand() * 0.18);
+    const glow = g.createRadialGradient(sunX, sunY, 0, sunX, sunY, H * 0.5);
+    glow.addColorStop(0, pal.sun + "cc");
+    glow.addColorStop(0.18, pal.sun + "55");
+    glow.addColorStop(1, "transparent");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = pal.sun;
+    circle(g, sunX, sunY, H * 0.052);
+
+    g.strokeStyle = "rgba(0,0,0,.35)";
+    g.lineWidth = 1.6;
+    for (let i = 0; i < 3 + Math.floor(rand() * 3); i++) {
+      const bx = W * (0.2 + rand() * 0.7), by = H * (0.1 + rand() * 0.22), s = 5 + rand() * 7;
+      g.beginPath();
+      g.moveTo(bx - s, by);
+      g.quadraticCurveTo(bx - s / 2, by - s * 0.7, bx, by);
+      g.quadraticCurveTo(bx + s / 2, by - s * 0.7, bx + s, by);
+      g.stroke();
+    }
+
+    const horizon = H * (0.56 + rand() * 0.06);
+    pal.hills.forEach((color, layer) => {
+      const base = horizon - (2 - layer) * H * 0.06;
+      const amp = H * (0.16 - layer * 0.035);
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(0, H);
+      const steps = 7 + layer * 2;
+      for (let i = 0; i <= steps; i++) {
+        g.lineTo((W / steps) * i, base - amp * (0.3 + rand() * 0.7));
+      }
+      g.lineTo(W, H);
+      g.closePath();
+      g.fill();
+    });
+
+    const water = g.createLinearGradient(0, horizon, 0, H);
+    water.addColorStop(0, pal.water + "ee");
+    water.addColorStop(1, pal.hills[2]);
+    g.fillStyle = water;
+    g.fillRect(0, horizon, W, H - horizon);
+
+    g.strokeStyle = "rgba(255,255,255,.10)";
+    for (let i = 0; i < 26; i++) {
+      const y = horizon + rand() * (H - horizon) * 0.92;
+      const len = 30 + rand() * 260;
+      const x = rand() * W;
+      g.lineWidth = 0.6 + rand() * 1.4;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y); g.stroke();
+    }
+
+    const trees = 3 + Math.floor(rand() * 3);
+    for (let i = 0; i < trees; i++) {
+      const x = W * (0.06 + rand() * 0.88);
+      const y = horizon + H * (0.06 + rand() * 0.24);
+      const h = H * (0.16 + rand() * 0.22);
+      g.fillStyle = pal.hills[2];
+      g.fillRect(x - 2.2, y - h * 0.5, 4.4, h * 0.5);
+      circle(g, x - h * 0.09, y - h * 0.6, h * 0.11);
+      circle(g, x + h * 0.08, y - h * 0.66, h * 0.1);
+      circle(g, x, y - h * 0.78, h * 0.13);
+    }
+
+    for (let i = 0; i < 2200; i++) {
+      g.fillStyle = `rgba(255,255,255,${rand() * 0.035})`;
+      g.fillRect(rand() * W, rand() * H, 1.4, 1.4);
+    }
+
+    const vig = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.95);
+    vig.addColorStop(0, "transparent");
+    vig.addColorStop(1, "rgba(0,0,0,.62)");
+    g.fillStyle = vig;
+    g.fillRect(0, 0, W, H);
+
+    state.art.set(key, canvas);
+    return canvas;
+  }
+
+  function wrapText(text, maxWidth) {
+    const lines = [];
+    let line = "";
+    for (const word of words(text)) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function drawTitleCard(t, pal) {
+    const fade = Math.min(1, t / 0.9) * Math.min(1, (TITLE_SECONDS - 0.2 - t) / 0.6);
+    if (fade <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, fade);
+    const scrim = ctx.createLinearGradient(0, H * 0.14, 0, H * 0.86);
+    scrim.addColorStop(0, "rgba(0,0,0,0)");
+    scrim.addColorStop(0.5, "rgba(0,0,0,.55)");
+    scrim.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    ctx.font = "600 15px Inter, sans-serif";
+    ctx.fillText("C E R I T A   O R I S I N A L", W / 2, H * 0.34);
+
+    ctx.fillStyle = "#f4ece1";
+    ctx.font = "800 60px Inter, sans-serif";
+    const titleLines = wrapText(state.story.title, W * 0.78).slice(0, 2);
+    titleLines.forEach((line, i) => ctx.fillText(line, W / 2, H * 0.45 + i * 66));
+
+    const y = H * 0.45 + (titleLines.length - 1) * 66;
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(W / 2 - 110, y + 30, 220, 2);
+
+    ctx.fillStyle = "rgba(232,224,212,.78)";
+    ctx.font = "400 21px Inter, sans-serif";
+    wrapText(state.story.logline, W * 0.72).slice(0, 3)
+      .forEach((line, i) => ctx.fillText(line, W / 2, y + 74 + i * 30));
+    ctx.restore();
+  }
+
+  function drawChapterCard(scene, index, pal, t) {
+    const fade = Math.min(1, t / 0.5) * Math.min(1, (2.6 - t) / 0.5);
+    if (fade <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, fade);
+    const scrim = ctx.createLinearGradient(0, 0, 0, H * 0.42);
+    scrim.addColorStop(0, "rgba(0,0,0,.55)");
+    scrim.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, W, H * 0.42);
+    ctx.textAlign = "left";
+    ctx.fillStyle = pal.accent;
+    ctx.font = "700 13px Inter, sans-serif";
+    ctx.fillText(`BABAK ${index + 1} / ${state.scenes.length}`.split("").join(" "), 56, 76);
+    ctx.fillStyle = "#f4ece1";
+    ctx.font = "700 30px Inter, sans-serif";
+    wrapText(scene.heading, W * 0.66).slice(0, 2)
+      .forEach((line, i) => ctx.fillText(line, 56, 114 + i * 36));
+    ctx.restore();
+  }
+
+  function drawSubtitles(text, activeWord, pal) {
+    if (!text) return;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = "600 33px Inter, sans-serif";
+    const maxWidth = W * 0.78;
+    const space = ctx.measureText(" ").width;
+    const items = words(text).map((word, index) => ({ word, index, w: ctx.measureText(word).width }));
+
+    const lines = [];
+    let line = [], width = 0;
+    items.forEach((item) => {
+      if (width + item.w + space > maxWidth && line.length) { lines.push(line); line = []; width = 0; }
+      line.push(item);
+      width += item.w + space;
+    });
+    if (line.length) lines.push(line);
+
+    const shown = lines.slice(-2);
+    const lineH = 45;
+    const baseY = H - 76 - (shown.length - 1) * lineH;
+
+    shown.forEach((ln, li) => {
+      const total = ln.reduce((sum, item) => sum + item.w, 0) + space * (ln.length - 1);
+      let x = W / 2 - total / 2;
+      const y = baseY + li * lineH;
+      ln.forEach((item) => {
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = "rgba(0,0,0,.72)";
+        ctx.strokeText(item.word, x + item.w / 2, y);
+        ctx.fillStyle = item.index === activeWord ? pal.accent : "#fdf8f2";
+        ctx.fillText(item.word, x + item.w / 2, y);
+        x += item.w + space;
+      });
+    });
+    ctx.restore();
+  }
+
+  function drawFrame(t) {
+    const scene = state.scenes[state.idx];
+    if (!scene) return;
+    const pal = PALETTES[$("#style").value] || PALETTES.period;
+    const art = renderArt(state.story.seed, pal, state.idx);
+    const zoom = 1.04 + 0.05 * Math.min(1, t / Math.max(1, state.sceneDur));
+    const dw = W * zoom, dh = H * zoom;
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(art, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    if (state.mode === "title") { drawTitleCard(t, pal); return; }
+    drawChapterCard(scene, state.idx, pal, t);
+    drawSubtitles(scene.narration, state.word, pal);
+  }
+
+  // ---------------------------------------------------------------- music
+
+  function startMusic() {
+    if (state.music) return state.music;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    const ac = new AudioCtx();
+    const master = ac.createGain();
+    master.gain.value = 0;
+    master.connect(ac.destination);
+    const streamDest = ac.createMediaStreamDestination();
+    master.connect(streamDest);
+
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 900;
+    filter.Q.value = 0.6;
+    filter.connect(master);
+
+    const chords = [
+      [220.0, 261.63, 329.63],
+      [174.61, 220.0, 261.63],
+      [196.0, 246.94, 293.66],
+      [164.81, 207.65, 246.94],
+    ];
+    const voices = [];
+    for (let i = 0; i < 3; i++) {
+      const osc = ac.createOscillator();
+      osc.type = "triangle";
+      const gain = ac.createGain();
+      gain.gain.value = 0.16;
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start();
+      voices.push(osc);
+    }
+    let step = 0;
+    const advance = () => {
+      const chord = chords[step % chords.length];
+      voices.forEach((osc, i) => osc.frequency.setTargetAtTime(chord[i], ac.currentTime, 1.2));
+      step++;
+    };
+    advance();
+    const timer = setInterval(advance, 6400);
+    master.gain.setTargetAtTime(0.5, ac.currentTime, 1.6);
+
+    state.music = { ac, master, streamDest, stop: () => { clearInterval(timer); ac.close(); } };
+    return state.music;
+  }
+
+  // ---------------------------------------------------------------- narration
+
+  function pickVoice(lang) {
+    if (!("speechSynthesis" in window)) return null;
+    const list = speechSynthesis.getVoices();
+    const want = lang === "id" ? "id" : "en";
+    return list.find((v) => v.lang && v.lang.toLowerCase().startsWith(want)) || list[0] || null;
+  }
+
+  function speak(scene, token, onWord, done) {
+    if (!("speechSynthesis" in window)) return false;
+    const lang = $("#language").value;
+    const utter = new SpeechSynthesisUtterance(scene.narration);
+    utter.lang = lang === "id" ? "id-ID" : "en-US";
+    const voice = pickVoice(lang);
+    if (voice) utter.voice = voice;
+    utter.rate = 0.96;
+    utter.onboundary = (event) => {
+      if (token !== state.token) return;
+      if (event.name && event.name !== "word") return;
+      onWord(words(scene.narration.slice(0, event.charIndex)).length);
+    };
+    utter.onend = () => { if (token === state.token) done(); };
+    utter.onerror = () => { if (token === state.token) done(); };
+    speechSynthesis.speak(utter);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- playback
+
+  async function playScene(index, token) {
+    const scene = state.scenes[index];
+    state.mode = "scene";
+    state.idx = index;
+    state.word = -1;
+    state.sceneStart = performance.now();
+    const list = words(scene.narration);
+    state.sceneDur = sceneLength(scene.narration);
+
+    return new Promise((resolve) => {
+      let finished = false;
+      let boundarySeen = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        cancelAnimationFrame(state.raf);
+        const elapsed = (performance.now() - state.sceneStart) / 1000;
+        state.sceneDur = Math.max(2.4, elapsed);
+        state.elapsed = state.sceneStarts[index] + state.sceneDur;
+        setTimeout(resolve, 360);
+      };
+
+      const narrated = speak(scene, token, (word) => { boundarySeen = true; state.word = word; }, finish);
+      const tail = narrated ? 8 : 0.3;
+
+      const tick = () => {
+        if (finished) return;
+        if (token !== state.token) { finished = true; resolve(); return; }
+        const t = (performance.now() - state.sceneStart) / 1000;
+        if (!boundarySeen && t > 0.9) {
+          const estimate = Math.floor((t / state.sceneDur) * list.length);
+          if (estimate > state.word) state.word = Math.min(list.length - 1, estimate);
+        }
+        state.elapsed = state.sceneStarts[index] + Math.min(t, state.sceneDur);
+        drawFrame(t);
+        $("#bar").style.width = `${Math.min(100, (state.elapsed / Math.max(1, state.total)) * 100)}%`;
+        $("#mTime").textContent = clock(state.elapsed);
+        if (t > state.sceneDur + tail) finish();
+        else state.raf = requestAnimationFrame(tick);
+      };
+      state.raf = requestAnimationFrame(tick);
+    });
+  }
+
+  async function play() {
+    if (!state.scenes.length || state.playing) return;
+    const token = ++state.token;
+    state.playing = true;
+    $("#play").disabled = true;
+    $("#stop").disabled = false;
+    startMusic();
+
+    state.sceneStarts = [];
+    let acc = TITLE_SECONDS;
+    state.scenes.forEach((scene) => {
+      state.sceneStarts.push(acc);
+      acc += sceneLength(scene.narration);
+    });
+    state.total = acc;
+
+    await new Promise((resolve) => {
+      const start = performance.now();
+      state.mode = "title";
+      state.idx = 0;
+      const tick = () => {
+        if (token !== state.token) { resolve(); return; }
+        const t = (performance.now() - start) / 1000;
+        drawFrame(t);
+        $("#bar").style.width = `${Math.min(100, (t / state.total) * 100)}%`;
+        $("#mTime").textContent = clock(t);
+        if (t < TITLE_SECONDS) state.raf = requestAnimationFrame(tick);
+        else resolve();
+      };
+      state.raf = requestAnimationFrame(tick);
+    });
+
+    for (let i = 0; i < state.scenes.length; i++) {
+      if (token !== state.token) break;
+      await playScene(i, token);
+    }
+    if (token === state.token) {
+      state.playing = false;
+      $("#play").disabled = false;
+      $("#stop").disabled = true;
+      $("#bar").style.width = "100%";
+      $("#mTime").textContent = clock(state.total);
+      if (state.music) state.music.master.gain.setTargetAtTime(0, state.music.ac.currentTime, 0.8);
+    }
+  }
+
+  function stop() {
+    state.token++;
+    state.playing = false;
+    cancelAnimationFrame(state.raf);
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    if (state.music) { state.music.stop(); state.music = null; }
+    if (state.recorder && state.recorder.state !== "inactive") state.recorder.stop();
+    $("#play").disabled = !state.scenes.length;
+    $("#stop").disabled = true;
+    $("#bar").style.width = "0%";
+    drawPreview();
+    updateMeta();
+  }
+
+  // ---------------------------------------------------------------- story
+
+  const promptFor = (premise, count, perScene, lang) => `You write narrated stories for a story-recap YouTube channel.
+Premise: ${premise}
+Language: ${lang === "id" ? "Bahasa Indonesia" : "English"}
+Chapters: ${count}
+Words per chapter: about ${perScene}
+
+Rules: original fiction only, family friendly, present tense, short sentences,
+each chapter ends on a hook. No headings inside the narration, no markdown.
+
+Return ONLY this JSON and nothing else:
+{"title":"max 70 chars","logline":"one sentence","chapters":[{"heading":"short chapter title","narration":"spoken narration"}]}`;
+
+  function extractJson(text) {
+    const clean = String(text).replace(/```json|```/g, "").trim();
+    const start = clean.indexOf("{");
+    const end = clean.lastIndexOf("}");
+    if (start < 0 || end <= start) throw new Error("no json in answer");
+    return JSON.parse(clean.slice(start, end + 1));
+  }
+
+  async function generateStory() {
+    const premise = $("#premise").value.trim();
+    if (!premise) { toast("Isi premis cerita dulu."); $("#premise").focus(); return; }
+    const count = Number($("#scenes").value);
+    const perScene = Number($("#words").value);
+    const lang = $("#language").value;
+    const button = $("#generate");
+    button.disabled = true;
+    button.textContent = "Menulis…";
+    $("#status").textContent = "Menghubungi penulis naskah…";
+
+    const prompt = promptFor(premise, count, perScene, lang);
+    const url = `https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai&json=true&private=true&seed=${Date.now() % 99991}`;
+    let story;
+    try {
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      story = extractJson(await res.text());
+      $("#llmBadge").textContent = "pollinations";
+    } catch (err) {
+      console.warn("story generation failed:", err);
+      story = localStory(premise, count, lang);
+      $("#llmBadge").textContent = "lokal";
+      toast("Penulis naskah daring tidak bisa dipakai — cerita cadangan lokal dimuat.");
+    }
+
+    let chapters = (story.chapters || []).filter((c) => c && c.narration);
+    if (!chapters.length) {
+      story = localStory(premise, count, lang);
+      chapters = story.chapters;
+    }
+
+    state.story = {
+      title: String(story.title || premise.slice(0, 60)).trim(),
+      logline: String(story.logline || premise).trim(),
+      seed: hash(premise + chapters.length),
+    };
+    state.scenes = chapters.slice(0, count).map((chapter, index) => ({
+      heading: String(chapter.heading || `Babak ${index + 1}`).trim(),
+      narration: String(chapter.narration).replace(/\s+/g, " ").trim(),
+    }));
+    state.art.clear();
+    renderChapters();
+    updateMeta();
+    drawPreview();
+    ["#play", "#record", "#srt", "#script", "#thumb"].forEach((sel) => { $(sel).disabled = false; });
+    $("#stageEmpty").style.display = "none";
+    $("#status").textContent = `Siap: ${state.scenes.length} babak, ${words(state.scenes.map((s) => s.narration).join(" ")).length} kata.`;
+    button.disabled = false;
+    button.textContent = "Buat cerita";
+  }
+
+  function localStory(premise, count, lang) {
+    const id = lang === "id";
+    const beats = id
+      ? ["Kehidupan yang tenang itu pecah ketika kabar buruk datang dari kota.",
+         "Di tengah tekanan, seseorang menawarkan bantuan yang terasa terlalu murah hati.",
+         "Rahasia lama terbuka, dan semuanya harus dipertanggungjawabkan.",
+         "Pilihan terakhir diambil, walau harganya jauh lebih mahal dari dugaan."]
+      : ["The quiet life breaks when bad news arrives from the city.",
+         "Under pressure, someone offers help that feels too generous.",
+         "An old secret surfaces, and someone must answer for it.",
+         "The final choice is made, and it costs far more than expected."];
+    const chapters = [];
+    for (let i = 0; i < count; i++) {
+      const narration = id
+        ? `${premise.replace(/\.$/, "")}. ${beats[i % beats.length]} Setiap langkah terasa lebih berat dari sebelumnya, tetapi berhenti bukan pilihan. Malam itu lampu beranda menyala lebih lama dari biasanya, seperti menunggu seseorang pulang.`
+        : `${premise.replace(/\.$/, "")}. ${beats[i % beats.length]} Every step feels heavier than the last, but stopping is not an option. That night the porch light burned longer than usual, as if waiting for someone to come home.`;
+      chapters.push({ heading: id ? `Babak ${i + 1}` : `Chapter ${i + 1}`, narration });
+    }
+    return { title: premise.split(/[,.]/)[0].slice(0, 70), logline: premise, chapters };
+  }
+
+  function renderChapters() {
+    const list = $("#chapterList");
+    list.innerHTML = "";
+    state.scenes.forEach((scene, index) => {
+      const card = document.createElement("div");
+      card.className = "chapter";
+      card.innerHTML = `
+        <header>
+          <div class="num">${String(index + 1).padStart(2, "0")}</div>
+          <input type="text" value="">
+          <div class="words"></div>
+        </header>
+        <textarea></textarea>`;
+      const heading = card.querySelector("input");
+      const body = card.querySelector("textarea");
+      const count = card.querySelector(".words");
+      heading.value = scene.heading;
+      body.value = scene.narration;
+      const sync = () => {
+        scene.heading = heading.value;
+        scene.narration = body.value;
+        count.textContent = `${words(body.value).length} kata`;
+        updateMeta();
+        if (!state.playing) drawPreview();
+      };
+      heading.addEventListener("input", sync);
+      body.addEventListener("input", sync);
+      count.textContent = `${words(scene.narration).length} kata`;
+      list.appendChild(card);
+    });
+  }
+
+  function updateMeta() {
+    $("#mTitle").textContent = state.story ? state.story.title : "—";
+    $("#mTitle").title = state.story ? state.story.title : "";
+    $("#mScenes").textContent = state.scenes.length;
+    const total = words(state.scenes.map((s) => s.narration).join(" ")).length;
+    $("#mWords").textContent = total;
+    $("#mTime").textContent = clock(TITLE_SECONDS + total * 0.42 + state.scenes.length * 1.4);
+  }
+
+  function drawPreview() {
+    if (!state.story || !state.scenes.length) return;
+    state.mode = "title";
+    state.idx = 0;
+    state.word = -1;
+    state.sceneDur = 8;
+    drawFrame(1.2);
+  }
+
+  // ---------------------------------------------------------------- exports
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  const slug = (text) => (text || "story").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "story";
+
+  function buildSrt() {
+    const out = [];
+    let index = 1;
+    let t = TITLE_SECONDS;
+    state.scenes.forEach((scene) => {
+      const list = words(scene.narration);
+      const dur = sceneLength(scene.narration);
+      const per = dur / Math.max(1, list.length);
+      let chunk = [];
+      let chunkStart = t;
+      const flush = () => {
+        if (!chunk.length) return;
+        const end = Math.min(t + dur, chunkStart + chunk.length * per);
+        out.push(String(index++));
+        out.push(`${stamp(chunkStart)},000 --> ${stamp(end)},000`);
+        out.push(chunk.join(" "));
+        out.push("");
+        chunkStart = end;
+        chunk = [];
+      };
+      list.forEach((word, i) => {
+        chunk.push(word);
+        if (chunk.length >= 8 || i === list.length - 1) flush();
+      });
+      t += dur;
+    });
+    return out.join("\n");
+  }
+
+  function buildScript() {
+    const head = `${state.story.title}\n\n${state.story.logline}\n\n`;
+    return head + state.scenes.map((scene, i) => `BABAK ${i + 1} · ${scene.heading}\n${scene.narration}`).join("\n\n") + "\n";
+  }
+
+  async function record() {
+    if (!state.scenes.length || state.recording) return;
+    if (!window.MediaRecorder) { toast("Browser ini tidak mendukung MediaRecorder."); return; }
+    state.recording = true;
+    $("#record").disabled = true;
+    $("#recDot").classList.add("on");
+    const music = startMusic();
+    const stream = stage.captureStream(30);
+    if (music) music.streamDest.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
+    const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+      .find((type) => MediaRecorder.isTypeSupported(type)) || "";
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined);
+    const chunks = [];
+    state.recorder = recorder;
+    recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    recorder.onstop = () => {
+      download(new Blob(chunks, { type: "video/webm" }), `${slug(state.story.title)}.webm`);
+      $("#recDot").classList.remove("on");
+      $("#record").disabled = false;
+      state.recording = false;
+      state.recorder = null;
+      toast("Rekaman diunduh: musik + subtitle, tanpa suara narator.");
+    };
+    recorder.start(500);
+    await play();
+    setTimeout(() => { if (recorder.state !== "inactive") recorder.stop(); }, 900);
+  }
+
+  // ---------------------------------------------------------------- wiring
+
+  function fillChips() {
+    const box = $("#chips");
+    SAMPLES.forEach((sample) => {
+      const chip = document.createElement("button");
+      chip.className = "chip";
+      chip.type = "button";
+      chip.textContent = sample;
+      chip.title = sample;
+      chip.addEventListener("click", () => { $("#premise").value = sample; });
+      box.appendChild(chip);
+    });
+  }
+
+  function boot() {
+    fillChips();
+    drawPreview();
+
+    const refreshVoices = () => {
+      const voice = pickVoice("id");
+      $("#voiceBadge").textContent = voice ? voice.name.split(" ")[0] : "Web Speech";
+      $("#voiceHint").textContent = voice
+        ? `Narasi memakai suara "${voice.name}". Rekaman .webm berisi musik + subtitle, tanpa suara narator.`
+        : "Browser belum menyediakan suara. Pasang paket suara sistem agar narasi terdengar.";
+    };
+    if ("speechSynthesis" in window) {
+      refreshVoices();
+      speechSynthesis.onvoiceschanged = refreshVoices;
+    } else {
+      $("#voiceBadge").textContent = "tidak tersedia";
+      $("#voiceHint").textContent = "Browser ini tidak punya Web Speech API; video tetap bisa direkam tanpa narasi.";
+    }
+
+    $("#generate").addEventListener("click", generateStory);
+    $("#demo").addEventListener("click", () => { $("#premise").value = SAMPLES[0]; $("#premise").focus(); });
+    $("#play").addEventListener("click", play);
+    $("#stop").addEventListener("click", stop);
+    $("#record").addEventListener("click", record);
+    $("#srt").addEventListener("click", () => download(new Blob([buildSrt()], { type: "text/plain;charset=utf-8" }), `${slug(state.story.title)}.srt`));
+    $("#script").addEventListener("click", () => download(new Blob([buildScript()], { type: "text/plain;charset=utf-8" }), `${slug(state.story.title)}.txt`));
+    $("#thumb").addEventListener("click", () => stage.toBlob((blob) => download(blob, `${slug(state.story.title)}-thumb.png`), "image/png"));
+    ["#style", "#language"].forEach((sel) => $(sel).addEventListener("change", () => { if (!state.playing) drawPreview(); }));
+    window.addEventListener("beforeunload", () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
