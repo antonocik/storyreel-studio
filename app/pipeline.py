@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +22,15 @@ OUTRO_DURATION = 5.0
 Progress = Callable[[str, float, str], None]
 
 
+class JobCancelled(Exception):
+    """Raised inside the pipeline once the user asks to stop a running job."""
+
+
+def _pause(job: "Job") -> None:
+    if job.cancel:
+        raise JobCancelled("Dibatalkan oleh pengguna.")
+
+
 @dataclass
 class Job:
     id: str
@@ -35,6 +45,8 @@ class Job:
     created: float = field(default_factory=time.time)
     updated: float = field(default_factory=time.time)
     config: dict[str, Any] = field(default_factory=dict)
+    cancel: bool = False
+    delete_after: bool = False
 
     @property
     def dir(self) -> Path:
@@ -93,6 +105,20 @@ def _prune_intermediates(work: Path) -> None:
     for wav in (work / "audio").glob("*.wav"):
         if wav.name != "music.wav":
             wav.unlink(missing_ok=True)
+
+
+def _compress_music(work: Path) -> str:
+    """Store the score as mp3: the wav master is ~20x larger for no audible gain here."""
+    wav, mp3 = work / "audio" / "music.wav", work / "audio" / "music.mp3"
+    if not wav.is_file():
+        return "audio/music.wav"
+    done = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(wav),
+                           "-c:a", "libmp3lame", "-b:a", "192k", str(mp3)],
+                          capture_output=True)
+    if done.returncode == 0 and mp3.is_file():
+        wav.unlink(missing_ok=True)
+        return "audio/music.mp3"
+    return "audio/music.wav"
 
 
 def make_backdrop(base: Image.Image, out: Path, *, blur: int = 6, dim: float = 0.42) -> Path:
@@ -233,7 +259,8 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
             style_prompt=style["prompt"],
             audience=payload.get("audience", "general audience, family friendly"),
         )
-        story = llm.generate_story(brief)
+        story = llm.generate_story(brief, check=lambda: _pause(job))
+    _pause(job)
     job.story = story.to_dict()
     job.config.update({"aspect": aspect, "style": style["id"], "voice": voice})
     progress("script", 8, f"Naskah siap: “{story.title}” · {len(story.scenes)} babak.")
@@ -242,6 +269,7 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
     art_paths: list[Path] = []
     sources: set[str] = set()
     for i, scene in enumerate(story.scenes):
+        _pause(job)
         prompt = ", ".join(filter(None, [
             scene.get("image_prompt", ""), story.characters, story.visual_style, style["prompt"],
             "cinematic composition, film still, 35mm, highly detailed, no text, no watermark",
@@ -263,6 +291,7 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
     # 3. narration ------------------------------------------------------
     narrations: list[dict] = []
     for i, scene in enumerate(story.scenes):
+        _pause(job)
         out = work / "audio" / f"narr_{i + 1:02d}.mp3"
         info = await tts.synthesize(scene["narration"], voice, out, rate=rate)
         narrations.append(info)
@@ -290,6 +319,7 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
 
     cursor = TITLE_DURATION
     for i, (scene, narration, art) in enumerate(zip(story.scenes, narrations, art_paths)):
+        _pause(job)
         scene_dur = LEAD_IN + narration["duration"] + TAIL
         part = work / "video" / f"{i + 1:02d}_scene.mp4"
         render.render_still(art, part, scene_dur, width=width, height=height, index=i)
@@ -313,6 +343,7 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
     audio_files.append(audio.silence(OUTRO_DURATION, work / "audio" / "sil_outro.wav"))
 
     total_duration = cursor + OUTRO_DURATION
+    _pause(job)
     progress("scenes", 89, f"Menggabungkan {len(parts)} segmen video…")
 
     # 5. assemble -------------------------------------------------------
@@ -366,7 +397,7 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
         "subtitles_srt": "subtitles.srt",
         "description": "description.txt",
         "metadata": "metadata.json",
-        "music": "audio/music.wav",
+        "music": _compress_music(work),
     }
     job.stats = {
         "duration": round(info["duration"], 1),

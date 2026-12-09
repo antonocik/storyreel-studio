@@ -16,6 +16,7 @@ babak, membangkitkan suara narator, lalu merender MP4 lewat ffmpeg.
 | `subtitles.srt` | Subtitle untuk diunggah ke YouTube |
 | `description.txt` | Deskripsi + chapter otomatis + hashtag |
 | `metadata.json` | Judul, logline, tag, durasi, resolusi, daftar chapter |
+| `audio/music.mp3` | Musik latar yang dipakai di video |
 
 ## Cara menjalankan
 
@@ -81,6 +82,7 @@ Waktu render kira-kira 1× durasi video untuk 1080p di CPU, ditambah waktu gamba
 | `POST` | `/api/jobs` | Mulai render (dari premis, naskah tempelan, atau naskah tersunting) |
 | `GET` | `/api/jobs/{id}` | Status, progres, naskah, statistik |
 | `GET` | `/api/jobs/{id}/download` | Unduh MP4 |
+| `DELETE` | `/api/jobs/{id}` | Hapus hasil render; kalau masih jalan, render dihentikan lalu dibersihkan |
 | `GET` | `/files/{id}/{berkas}` | Akses berkas hasil |
 
 Contoh:

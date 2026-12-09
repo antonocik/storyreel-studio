@@ -10,6 +10,9 @@ render with burned subtitles, ambient score, chapters, thumbnail, YouTube metada
 
 ## Run / test
 
+The runtime image is rebuilt between sessions: `pip install -r requirements.txt` and
+`apt-get install ffmpeg` may be needed again before `./run.sh` works.
+
 ```bash
 pip install -r requirements.txt          # ffmpeg must be on PATH
 ./run.sh                                 # serves http://0.0.0.0:12000
@@ -70,5 +73,7 @@ Pollinations (1 image / 45 s per IP) so it is slow.
   hashtag block; `_complete_outline` and `_hashtags` repair both locally.
 - edge-tts streams can stall forever on a bad connection; the stream is wrapped
   in `asyncio.wait_for(..., 90)`.
+- Cancellation is cooperative: `_pause(job)` runs between scenes and `llm.generate_story`
+  takes a `check` callback, so a stop request lands within one LLM/TTS call.
 - When `burn_subtitles` is off, the ASS title card is not rendered, so
   `make_title_card` paints the title onto the plate instead.

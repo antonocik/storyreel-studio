@@ -6,7 +6,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -237,7 +237,9 @@ Return ONLY this JSON, one entry per chapter and in the same order:
 
 # --------------------------------------------------------------------- public API
 
-def generate_story(brief: Brief) -> Story:
+def generate_story(brief: Brief, check: Callable[[], None] | None = None) -> Story:
+    guard = check or (lambda: None)
+    guard()
     bible = _extract_json(_chat([
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": _outline_prompt(brief)},
@@ -246,12 +248,14 @@ def generate_story(brief: Brief) -> Story:
     chapters = [c for c in bible.get("chapters", []) if isinstance(c, dict)]
     if not chapters:
         raise ScriptError("The script writer returned no chapters. Try again or paste a script.")
+    guard()
     chapters = _complete_outline(brief, bible, chapters)[: brief.scenes]
 
     scenes: list[dict[str, Any]] = []
     previous_tail = ""
     batch_size = 2 if brief.words_per_scene >= 120 else BATCH
     for start in range(0, len(chapters), batch_size):
+        guard()
         batch = chapters[start:start + batch_size]
         written = _write_batch(brief, bible, batch, previous_tail)
         log.info("script: batch %s-%s -> %s scenes, words %s", start + 1, start + len(batch),
@@ -270,7 +274,8 @@ def generate_story(brief: Brief) -> Story:
     if not scenes:
         raise ScriptError("The script writer returned empty narration. Try again.")
 
-    _top_up(scenes, chapters, bible, brief)
+    guard()
+    _top_up(scenes, chapters, bible, brief, check=guard)
 
     title = (bible.get("title") or brief.premise[:60]).strip()
     return Story(
@@ -329,12 +334,14 @@ Return ONLY JSON: {{"chapters":[{{"heading":"short chapter title","summary":"1-2
 
 
 def _top_up(scenes: list[dict[str, Any]], chapters: list[dict[str, Any]],
-            bible: dict[str, Any], brief: Brief) -> None:
+            bible: dict[str, Any], brief: Brief, check: Callable[[], None] | None = None) -> None:
     """Rewrite chapters the model wrote too short, so the runtime matches the request."""
+    guard = check or (lambda: None)
     target = brief.words_per_scene
     for index, scene in enumerate(scenes):
         if _words(scene["narration"]) >= target * 0.75:
             continue
+        guard()
         chapter = chapters[index] if index < len(chapters) else {}
         previous = scenes[index - 1]["narration"][-400:] if index else ""
         prompt = f"""Write the narration for one chapter of this {brief.genre} story.

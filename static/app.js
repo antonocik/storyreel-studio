@@ -223,6 +223,7 @@ function showProgress() {
   $("progressPct").textContent = "0%";
   $("progressStage").textContent = "menyiapkan";
   $("progressMsg").textContent = "Menyiapkan mesin render…";
+  $("btnCancel").classList.remove("hidden");
   document.querySelectorAll("#steps li").forEach((li) => li.className = "");
 }
 
@@ -233,6 +234,9 @@ function paintProgress(job) {
   $("progressPct").textContent = `${Math.round(job.progress)}%`;
   $("progressStage").textContent = job.stage;
   $("progressMsg").textContent = job.message || "";
+  const live = job.status === "running" || job.status === "queued";
+  $("btnCancel").classList.toggle("hidden", !live);
+  $("btnCancel").disabled = Boolean(job.cancelling);
   const current = STAGE_ORDER.indexOf(job.stage);
   document.querySelectorAll("#steps li").forEach((li) => {
     const idx = STAGE_ORDER.indexOf(li.dataset.stage);
@@ -248,12 +252,21 @@ function pollJob(jobId) {
       paintProgress(job);
       if (job.status === "done") {
         clearInterval(state.poll);
+        $("btnCancel").classList.add("hidden");
         showResult(job);
         document.querySelectorAll("#btnRender, #btnRenderStory").forEach((b) => (b.disabled = false));
         toast("Video selesai dirender 🎬");
         loadHistory();
+      } else if (job.status === "cancelled") {
+        clearInterval(state.poll);
+        $("progressMsg").textContent = "Produksi dihentikan.";
+        $("btnCancel").classList.add("hidden");
+        document.querySelectorAll("#btnRender, #btnRenderStory").forEach((b) => (b.disabled = false));
+        toast("Render dihentikan.");
+        loadHistory();
       } else if (job.status === "error") {
         clearInterval(state.poll);
+        $("btnCancel").classList.add("hidden");
         $("progressMsg").textContent = job.error || "Render gagal.";
         document.querySelectorAll("#btnRender, #btnRenderStory").forEach((b) => (b.disabled = false));
         toast(`Render gagal: ${job.error || "lihat pesan"}`, 8000);
@@ -318,8 +331,14 @@ async function loadHistory() {
         <i class="dot"></i>
         <span>${escapeHtml(job.title || job.message || job.id)}</span>
         <em>${job.status === "done" ? `${Math.round((job.stats?.duration || 0) / 60)}m` : job.status}</em>
-      </button></li>`).join("");
+      </button><button class="job-del" data-del="${job.id}" title="Hapus render">×</button></li>`).join("");
     $("jobList").onclick = (event) => {
+      const del = event.target.closest("[data-del]");
+      if (del) {
+        event.stopPropagation();
+        removeJob(del.dataset.del);
+        return;
+      }
       const row = event.target.closest("[data-job]");
       if (!row) return;
       state.jobId = row.dataset.job;
@@ -345,6 +364,7 @@ async function init() {
   $("btnRender").onclick = () => startRender(Boolean(state.story));
   $("btnRenderStory").onclick = () => startRender(true);
   $("btnRegen").onclick = generateScript;
+  $("btnCancel").onclick = cancelJob;
   $("btnAddScene").onclick = () => {
     syncStoryFromDom();
     const n = state.story.scenes.length + 1;
@@ -366,3 +386,30 @@ async function init() {
 }
 
 init();
+
+async function removeJob(jobId) {
+  try {
+    const res = await api(`/api/jobs/${jobId}`, { method: "DELETE" });
+    if (res.cancelling) {
+      toast("Menghentikan render…");
+      if (state.jobId === jobId) pollJob(jobId);
+    } else {
+      toast("Render dihapus.");
+    }
+    loadHistory();
+  } catch (err) {
+    toast(`Gagal menghapus: ${err.message}`);
+  }
+}
+
+async function cancelJob() {
+  if (!state.jobId) return;
+  $("btnCancel").disabled = true;
+  try {
+    await api(`/api/jobs/${state.jobId}`, { method: "DELETE" });
+    toast("Menghentikan render…");
+  } catch (err) {
+    $("btnCancel").disabled = false;
+    toast(`Gagal menghentikan: ${err.message}`);
+  }
+}

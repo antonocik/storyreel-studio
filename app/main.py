@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import json
+import logging
+import shutil
 import threading
 import time
 import uuid
@@ -19,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import llm
 from .config import ASPECTS, JOBS_DIR, LANGUAGES, STYLES, VOICES, settings
-from .pipeline import Job, run_job
+from .pipeline import Job, JobCancelled, run_job
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -202,13 +203,21 @@ async def create_job(req: RenderRequest) -> dict[str, Any]:
             asyncio.run(run_job(job, payload, progress))
             job.status, job.stage = "done", "done"
             job.progress = 100.0
+        except JobCancelled:
+            job.status, job.stage = "cancelled", "cancelled"
+            job.message = "Produksi dibatalkan."
         except Exception as exc:  # noqa: BLE001 - reported through the job status
             job.status, job.stage = "error", "error"
             job.error = f"{type(exc).__name__}: {exc}"
             job.message = "Produksi gagal."
         finally:
             job.updated = time.time()
-            _persist(job)
+            if job.delete_after:
+                with _LOCK:
+                    JOBS.pop(job.id, None)
+                shutil.rmtree(job.dir, ignore_errors=True)
+            else:
+                _persist(job)
 
     _POOL.submit(worker)
     return {"job_id": job.id}
@@ -235,12 +244,16 @@ async def get_job(job_id: str) -> dict[str, Any]:
 
 @app.delete("/api/jobs/{job_id}")
 async def delete_job(job_id: str) -> dict[str, str]:
-    job = JOBS.pop(job_id, None)
+    job = JOBS.get(job_id)
     if not job:
         raise HTTPException(404, "Job tidak ditemukan.")
-    if job.status == "running":
-        raise HTTPException(409, "Job masih berjalan.")
-    import shutil
+    if job.status in {"running", "queued"}:
+        job.cancel = True
+        job.delete_after = True
+        job.message = "Menghentikan produksi…"
+        return {"cancelling": job_id}
+    with _LOCK:
+        JOBS.pop(job_id, None)
     shutil.rmtree(job.dir, ignore_errors=True)
     return {"deleted": job_id}
 
