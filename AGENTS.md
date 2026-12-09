@@ -106,3 +106,21 @@ Cues carry their `words` list so `build_ass(highlight=True)` can emit one dialog
 per word (karaoke). Only the first shot of a cue fades; later shots must not, or the
 whole block blinks on every word. Karaoke is off unless the request sets
 `highlight_words`.
+
+## Frontend design system
+
+`static/style.css` is a small token-based design system: dark neutral surfaces
+(`--surface`, `--line`), one amber accent (`--accent`, `--accent-bright`,
+`--accent-ink`) and a radius scale (`--r-xs` … `--r-lg`). Add new UI by reusing
+those tokens; do not hardcode hex values.
+
+Conventions worth keeping:
+- Panels use `<h2 class="panel-title"><i>1</i>Label</h2>`; the `<i>` is the
+  numbered chip drawn by CSS.
+- Range inputs read `--fill` (set from `bindSliders`) to paint the filled track.
+- Checkboxes are custom-painted from `input[type=checkbox]` inside `.check`.
+- `showProgress()` hides the empty state; `showResult()` hides the progress card,
+  so a finished render never shows a stale 100% bar.
+- Bump the `?v=` query on `style.css`/`app.js` in `index.html` after editing them,
+  otherwise the browser keeps the cached copy.
+
