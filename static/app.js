@@ -110,6 +110,63 @@ function bindSliders() {
   sync();
 }
 
+/* --------------------------------------------------------------- reference */
+const reference = { data: null };
+
+async function analyzeReference() {
+  const url = $("refUrl").value.trim();
+  if (!url) {
+    toast("Tempel tautan YouTube dulu.");
+    $("refUrl").focus();
+    return;
+  }
+  const btn = $("btnRef");
+  btn.disabled = true;
+  btn.textContent = "Membaca…";
+  $("refOut").hidden = false;
+  $("refOut").textContent = "yt-dlp sedang membaca metadata dan babak…";
+  $("btnRefApply").hidden = true;
+  try {
+    const data = await api("/api/reference", { method: "POST", body: JSON.stringify({ url }) });
+    reference.data = data;
+    const bp = data.blueprint;
+    $("refOut").innerHTML =
+      `<b>${data.title}</b> · ${data.channel || "?"} · ${data.duration_label} · ` +
+      `${bp.chapters} babak × ${bp.minutes_per_chapter} menit · ± ${bp.words_per_chapter} kata/babak`;
+    $("btnRefApply").hidden = false;
+  } catch (err) {
+    reference.data = null;
+    $("refOut").textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Analisa";
+  }
+}
+
+function applyReference() {
+  if (!reference.data) return;
+  const bp = reference.data.blueprint;
+  const scenes = Math.min(40, Math.max(2, bp.chapters));
+  // our scenes run about a sixth of a recap chapter; keep the ratio, not the raw length
+  const words = Math.min(320, Math.max(60, Math.round(bp.words_per_chapter / 60) * 10));
+  $("scenes").value = scenes;
+  $("scenes").dispatchEvent(new Event("input"));
+  $("words").value = words;
+  $("words").dispatchEvent(new Event("input"));
+  toast(`Struktur ${scenes} babak dipakai (${words} kata/babak).`);
+}
+
+function bindReference() {
+  $("btnRef").addEventListener("click", analyzeReference);
+  $("btnRefApply").addEventListener("click", applyReference);
+  $("refUrl").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      analyzeReference();
+    }
+  });
+}
+
 /* ------------------------------------------------------------------ script */
 function brief() {
   return {
@@ -120,6 +177,7 @@ function brief() {
     scenes: Number($("scenes").value),
     words_per_scene: Number($("words").value),
     style: state.style,
+    outline: (reference.data?.chapters || []).map((c) => c.title),
   };
 }
 
@@ -395,6 +453,7 @@ async function loadHistory() {
 async function init() {
   await loadOptions();
   bindSliders();
+  bindReference();
 
   $("btnScript").onclick = generateScript;
   $("btnRender").onclick = () => startRender(Boolean(state.story));

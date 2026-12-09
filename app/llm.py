@@ -33,6 +33,7 @@ class Brief:
     words_per_scene: int = 150
     style_prompt: str = ""
     audience: str = "general audience, family friendly"
+    outline: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -406,6 +407,16 @@ SYSTEM = (
 )
 
 
+def _reference_block(brief: Brief) -> str:
+    """Chapter beats copied from a reference video, used as a structural template."""
+    beats = [beat.strip() for beat in brief.outline if beat.strip()][: brief.scenes]
+    if not beats:
+        return ""
+    listing = "\n".join(f"{i + 1}. {beat}" for i, beat in enumerate(beats))
+    return (f"\n\nBeat sheet borrowed from a proven long-form recap; keep this escalation and "
+            f"rewrite each beat for the premise above:\n{listing}")
+
+
 def _outline_prompt(brief: Brief) -> str:
     return f"""Design the full story for a {brief.genre} narrated video.
 
@@ -413,7 +424,7 @@ Premise: {brief.premise}
 Narration language: {brief.language_label} ({brief.language})
 Tone: {brief.tone}
 Audience: {brief.audience}
-Number of chapters: {brief.scenes}
+Number of chapters: {brief.scenes}{_reference_block(brief)}
 
 Rules:
 - Original fiction only. No real people, no existing films or books.

@@ -25,6 +25,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body { margin: 0; padding: 0; }
 
 html { -webkit-text-size-adjust: 100%; }
@@ -887,3 +889,51 @@ footer {
     transition-duration: 0.001ms !important;
   }
 }
+
+
+/* reference analysis */
+.ref-box {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  padding: 11px 13px;
+  margin: 2px 0 14px;
+}
+.ref-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+  margin-bottom: 9px;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.ref-head small {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+.ref-row { display: flex; gap: 8px; }
+.ref-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.ref-row input:focus { outline: none; border-color: var(--line-2); }
+.ref-out {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+.ref-out b { color: var(--accent); font-weight: 600; }
+.ref-box .btn { margin-top: 10px; }

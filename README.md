@@ -121,6 +121,7 @@ babak untuk gambar Gemini.
 | --- | --- | --- |
 | `GET` | `/api/options` | Daftar suara, bahasa, gaya visual, rasio |
 | `POST` | `/api/script` | Tulis naskah dari premis (tanpa render) |
+| `POST` | `/api/reference` | Baca struktur video YouTube (judul, babak, tempo) lewat yt-dlp |
 | `POST` | `/api/jobs` | Mulai render (dari premis, naskah tempelan, atau naskah tersunting) |
 | `GET` | `/api/jobs/{id}` | Status, progres, naskah, statistik |
 | `GET` | `/api/jobs/{id}/download` | Unduh MP4 |
@@ -139,6 +140,25 @@ curl -X POST localhost:12000/api/jobs -H 'Content-Type: application/json' -d '{
   "image_mode": "ai", "burn_subtitles": true
 }'
 ```
+
+### Referensi YouTube (yt-dlp)
+
+Tempel tautan video panjang yang gayanya ingin ditiru, lalu tekan **Analisa** di
+panel 1. yt-dlp hanya membaca metadata — video tidak diunduh:
+
+```bash
+curl -X POST localhost:12000/api/reference -H 'Content-Type: application/json' \
+  -d '{"url": "https://www.youtube.com/watch?v=L-uIvle6HzE"}'
+```
+
+Balasannya berisi judul, kanal, durasi, daftar babak (judul + detik mulai) dan
+`blueprint`: jumlah babak, detik per babak, serta perkiraan kata per babak pada
+155 kata/menit. Tombol **Pakai struktur ini** menyetel jumlah babak dan panjang
+narasi ke rasio referensi, dan judul babaknya dikirim sebagai `outline` ke
+`/api/script` supaya LLM mengikuti eskalasi cerita yang sama.
+
+`with_captions: true` menambahkan pembacaan transkrip otomatis untuk mengukur
+tempo bicara asli (lebih lambat, butuh satu berkas subtitle tambahan).
 
 ## Kalau render gagal
 

@@ -168,3 +168,21 @@ the new path take effect, otherwise the previous deployment keeps being served.
 
 The Python app stays the only place with `edge-tts` audio, AI images and `ffmpeg`
 MP4 output; the Pages build links to the README for that.
+
+## Reference analysis (yt-dlp)
+
+`app/reference.py` reads a YouTube video's shape without downloading it:
+`yt_dlp.YoutubeDL({... "skip_download": True}).extract_info(url)` returns
+`chapters` (title + `start_time`) and `duration`; `summarize()` derives per-chapter
+seconds and a `blueprint` (chapters, seconds/chapter, words/chapter at
+`DEFAULT_WPM`). `POST /api/reference` exposes it; the UI panel "Referensi YouTube"
+calls it and **Pakai struktur ini** sets the scene sliders and sends the chapter
+titles as `outline` to `/api/script`, where `_reference_block()` injects them into
+the outline prompt.
+
+Notes:
+- yt-dlp runs in the server process, so the Pages build cannot offer it.
+- Only YouTube hosts are accepted (`normalize_url`); a bare 11-char id works.
+- Datacenter IPs sometimes hit YouTube bot checks — the error surfaces as HTTP 422
+  with the first line of yt-dlp's message.
+- `with_captions` parses the VTT it already asked yt-dlp for; keep it opt-in.
