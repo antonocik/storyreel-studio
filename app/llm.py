@@ -98,53 +98,103 @@ def model_name() -> str:
     return settings.llm_model
 
 
+BUSY_STATUSES = {429, 500, 502, 503, 504}
+
+_BUSY_HINTS = {
+    429: "kuota penulis naskah penuh",
+    500: "layanan penulis naskah bermasalah",
+    502: "layanan penulis naskah tidak merespons",
+    503: "layanan penulis naskah sedang sibuk",
+    504: "layanan penulis naskah timeout",
+}
+
+
+def _models(provider: str) -> list[str]:
+    """Models to try in order; the free endpoint occasionally drops a single model."""
+    if provider == "gemini":
+        return [settings.gemini_text_model]
+    if provider == "openai":
+        return [settings.llm_model if settings.llm_model != "openai-fast" else "gpt-4o-mini"]
+    return list(dict.fromkeys([settings.llm_model, "openai"]))
+
+
+def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
+                  temperature: float, max_tokens: int) -> tuple[str, dict[str, str], dict[str, Any]]:
+    if provider == "gemini":
+        url = (f"{settings.gemini_base_url.rstrip('/')}"
+               f"/models/{model}:generateContent")
+        headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
+        return url, headers, _gemini_payload(messages, temperature, max_tokens)
+    if provider == "openai":
+        url = settings.openai_base_url.rstrip("/") + "/chat/completions"
+        headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
+    else:
+        url = settings.llm_base_url
+        headers = ({"Authorization": f"Bearer {settings.pollinations_token}"}
+                   if settings.pollinations_token else {})
+    payload = {"model": model, "messages": messages,
+               "temperature": temperature, "max_tokens": max_tokens}
+    return url, headers, payload
+
+
+def _busy_error(code: int | str, detail: str = "") -> ScriptError:
+    hint = _BUSY_HINTS.get(code, "permintaan ke penulis naskah gagal") if isinstance(code, int) else \
+        "layanan penulis naskah tidak bisa dihubungi"
+    message = (f"Penulis naskah gagal: {hint}"
+               + (f" (HTTP {code})" if code else "")
+               + ". Coba lagi sebentar lagi, atau pasang GEMINI_API_KEY agar naskah "
+                 "dibuat oleh Gemini yang lebih stabil.")
+    if detail:
+        message += f" Detail: {detail[:160]}"
+    return ScriptError(message)
+
+
+def _sleep_for(resp: httpx.Response, attempt: int) -> float:
+    """The free tier answers 402 with "Retry after 35s" in the body, not a header."""
+    retry_after = resp.headers.get("retry-after", "")
+    if retry_after.replace(".", "", 1).isdigit():
+        return min(float(retry_after), 60)
+    match = re.search(r"retry after (\d+(?:\.\d+)?)\s*s", resp.text, re.IGNORECASE)
+    if match:
+        return min(float(match.group(1)) + 2, 70)
+    return min(6 * 2 ** attempt, 45)
+
+
 def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
-          max_tokens: int = 4000, retries: int = 6) -> str:
+          max_tokens: int = 4000, retries: int = 5) -> str:
     provider = _provider()
     if provider == "offline":
         raise ScriptError("LLM offline: paste your own script instead of a brief.")
+    busy = BUSY_STATUSES | ({402} if provider == "pollinations" else set())
 
-    if provider == "gemini":
-        url = (f"{settings.gemini_base_url.rstrip('/')}"
-               f"/models/{settings.gemini_text_model}:generateContent")
-        headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
-        payload = _gemini_payload(messages, temperature, max_tokens)
-    elif provider == "openai":
-        url = settings.openai_base_url.rstrip("/") + "/chat/completions"
-        headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
-        model = settings.llm_model if settings.llm_model != "openai-fast" else "gpt-4o-mini"
-        payload = {"model": model, "messages": messages,
-                   "temperature": temperature, "max_tokens": max_tokens}
-    else:
-        url = settings.llm_base_url
-        headers = {"Authorization": f"Bearer {settings.pollinations_token}"} if settings.pollinations_token else {}
-        payload = {"model": settings.llm_model, "messages": messages,
-                   "temperature": temperature, "max_tokens": max_tokens}
-
-    last_error = ""
-    for attempt in range(retries):
-        try:
-            with httpx.Client(timeout=300) as client:
-                resp = client.post(url, json=payload, headers=headers)
-            if resp.status_code in {429, 500, 502, 503, 504}:
-                retry_after = resp.headers.get("retry-after", "")
-                delay = float(retry_after) if retry_after.replace(".", "", 1).isdigit() else 8 + attempt * 7
-                log.warning("llm: HTTP %s, retrying in %.0fs (attempt %s/%s)",
-                            resp.status_code, delay, attempt + 1, retries)
-                time.sleep(min(delay, 60))
-                continue
-            if resp.status_code >= 400:
-                raise ScriptError(f"LLM request failed: HTTP {resp.status_code}: {resp.text[:200]}")
-            data = resp.json()
-            if provider == "gemini":
-                return _gemini_text(data)
-            return data["choices"][0]["message"]["content"]
-        except ScriptError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
-            last_error = f"{type(exc).__name__}: {exc}"
-            time.sleep(4 + attempt * 5)
-    raise ScriptError(f"LLM request failed: {last_error}")
+    last_code: int | str = ""
+    last_detail = ""
+    for model in _models(provider):
+        url, headers, payload = _request_spec(provider, model, messages, temperature, max_tokens)
+        for attempt in range(retries):
+            try:
+                with httpx.Client(timeout=300) as client:
+                    resp = client.post(url, json=payload, headers=headers)
+                if resp.status_code in busy:
+                    delay = _sleep_for(resp, attempt)
+                    log.warning("llm: %s HTTP %s, retrying in %.0fs (attempt %s/%s)",
+                                model, resp.status_code, delay, attempt + 1, retries)
+                    last_code, last_detail = resp.status_code, resp.text[:200]
+                    time.sleep(delay)
+                    continue
+                if resp.status_code >= 400:
+                    raise _busy_error(resp.status_code, resp.text)
+                data = resp.json()
+                if provider == "gemini":
+                    return _gemini_text(data)
+                return data["choices"][0]["message"]["content"]
+            except ScriptError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
+                last_code, last_detail = "", f"{type(exc).__name__}: {exc}"
+                log.warning("llm: %s transport error: %s", model, exc)
+                time.sleep(min(4 + attempt * 5, 20))
+    raise _busy_error(last_code, last_detail)
 
 
 def _gemini_payload(messages: list[dict[str, str]], temperature: float,

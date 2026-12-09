@@ -62,6 +62,10 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
 - Free-tier limits are the main constraint: one image per 45 s, LLM calls take
   10–40 s each. Narration is requested in batches (2 chapters when
   `words_per_scene >= 120`, else 3) because `openai-fast` truncates longer asks.
+- The free chat endpoint answers `402 FREE_LIMIT` (1 reply / 45 s per IP) with the
+  wait inside the body text, and `503` when a model is down. `llm._chat` retries
+  those (honouring "Retry after Ns") and then falls back from `openai-fast` to
+  `openai`. Do not treat 402 as fatal: that silently shortened every chapter.
 
 ## Gotchas
 

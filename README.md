@@ -107,6 +107,19 @@ curl -X POST localhost:12000/api/jobs -H 'Content-Type: application/json' -d '{
 }'
 ```
 
+## Kalau render gagal
+
+| Pesan | Penyebab | Tindakan |
+| --- | --- | --- |
+| `layanan penulis naskah sedang sibuk (HTTP 503)` | endpoint naskah gratis sedang down/penuh | aplikasi sudah mencoba ulang otomatis (6s→12s→24s→45s) lalu pindah model; kalau tetap gagal, tunggu ±1 menit atau pasang `GEMINI_API_KEY` |
+| `kuota penulis naskah penuh (HTTP 402)` | batas gratis 1 balasan/45 detik per IP | aplikasi menunggu sesuai petunjuk server lalu melanjutkan; naskah panjang akan terasa lambat |
+| `ffmpeg, ffprobe tidak ditemukan` | container di-rebuild | `./run.sh` (memasang otomatis) atau `apt-get install ffmpeg` |
+| halaman tidak terbuka / 503 dari browser | server belum jalan | jalankan `./run.sh`, cek `curl localhost:12000/api/health` |
+
+Naskah yang lebih pendek dari permintaan juga sering disebabkan batas 402 di atas:
+aplikasi memperpanjang babak yang terlalu pendek, dan sekarang menunggu lalu
+mengulang, bukan menyerah.
+
 ## Catatan penting
 
 - Aplikasi ini membuat **cerita fiksi orisinal**. Jangan memakai footage film,
