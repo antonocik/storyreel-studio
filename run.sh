@@ -5,6 +5,12 @@ set -e
 cd "$(dirname "$0")"
 PORT="${PORT:-12000}"
 
+if [ -f .env ]; then
+  set -a
+  . ./.env
+  set +a
+fi
+
 if [ ! -x .venv/bin/python ]; then
   echo "· membuat virtualenv .venv"
   python3 -m venv .venv
