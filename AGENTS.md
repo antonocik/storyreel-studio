@@ -126,7 +126,8 @@ Conventions worth keeping:
 
 ## Remote
 
-`origin` → https://github.com/antonocik/storyreel-studio (private, default branch `main`).
+`origin` → https://github.com/antonocik/storyreel-studio (public, default branch `main`).
+Public because GitHub Pages on a free plan needs it.
 The GitHub App token available in this environment is read-only, so pushes need a
 PAT supplied at run time (`git -c credential.helper=…`); never store it in
 `.git/config` or commit it.
@@ -140,3 +141,20 @@ the chain moves on immediately instead of burning the five retries. `active_prov
 reports who actually answered and the topbar badge shows that, not the configured
 value. OpenAI has no credits on this account yet, so every run currently falls back.
 
+
+## Web Edition (GitHub Pages)
+
+https://antonocik.github.io/storyreel-studio/ serves `docs/index.html`, a single
+self-contained file that runs the whole pipeline in the browser: story text from
+`text.pollinations.ai` (GET, CORS `*`) with a local template fallback, procedural
+canvas art per scene, a 3.2 s title segment, chapter cards, karaoke subtitles,
+Web Speech narration synced through `onboundary`, a WebAudio pad, and a
+MediaRecorder `.webm` export (music + subtitles only, since browser TTS audio
+cannot be captured).
+
+Pages config: source `main` → `/docs`, legacy build, `docs/.nojekyll` present.
+Changing the source path needs `POST /repos/{owner}/{repo}/pages/builds` to make
+the new path take effect, otherwise the previous deployment keeps being served.
+
+The Python app stays the only place with `edge-tts` audio, AI images and `ffmpeg`
+MP4 output; the Pages build links to the README for that.
