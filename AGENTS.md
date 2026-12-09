@@ -75,11 +75,15 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
   multiplied); pass a single image and let zoompan expand it.
 - `Image.open` before passing art to the PIL card builders; those expect images,
   not paths.
-- `openai-fast` regularly answers 503/429 mid-run. `_chat` retries 6× with backoff
-  and `_top_up` retries short chapters; without that, chapters silently end up at
-  40 words (≈15 s of video) instead of 150.
+- `openai-fast` regularly answers 503/502/429 and `402 FREE_LIMIT` (1 reply per
+  45 s per IP, wait spelled out in the body). `_chat` retries those, honours
+  "Retry after Ns", then falls back to the `openai` model; `_top_up` extends short
+  chapters. Without that, chapters silently end up at 40 words instead of 150.
+- The model's JSON is unreliable: it truncates mid-string, appends one bracket too
+  many, or embeds stray quotes. `_extract_json` repairs all three (`_close_json`,
+  `_balance`, `raw_decode`); never tighten it back to a bare `json.loads`.
 - The outline sometimes returns fewer chapters than requested and drops the
-  hashtag block; `_complete_outline` and `_hashtags` repair both locally.
+  hashtag block; `_complete_outline` (4 rounds) and `_hashtags` repair both.
 - edge-tts streams can stall forever on a bad connection; the stream is wrapped
   in `asyncio.wait_for(..., 90)`.
 - Cancellation is cooperative: `_pause(job)` runs between scenes and `llm.generate_story`

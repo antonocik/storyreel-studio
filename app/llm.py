@@ -231,17 +231,12 @@ def _gemini_text(data: dict[str, Any]) -> str:
 
 # --------------------------------------------------------------------- JSON helpers
 
-def _close_json(raw: str) -> str:
-    """Close brackets left open by a truncated model answer, cutting the broken tail."""
-    raw = raw.rstrip()
-    last = max(raw.rfind("}"), raw.rfind("]"))
-    if last == -1:
-        raise ScriptError("The model returned no usable JSON.")
-    raw = raw[: last + 1]
-
+def _scan(raw: str) -> tuple[list[str], bool, int]:
+    """Return the open brackets, whether a string is still open, and the last safe cut."""
     stack: list[str] = []
     in_str = esc = False
-    for ch in raw:
+    safe = 0
+    for index, ch in enumerate(raw):
         if in_str:
             if esc:
                 esc = False
@@ -253,23 +248,95 @@ def _close_json(raw: str) -> str:
             in_str = True
         elif ch in "{[":
             stack.append(ch)
-        elif ch in "}]" and stack:
+        elif ch in "}]":
+            if stack:
+                stack.pop()
+            if ch == "}" and stack:
+                safe = index + 1
+    return stack, in_str, safe
+
+
+def _balance(raw: str) -> str:
+    """Fix mismatched closers: drop orphans, close the arrays the model forgot."""
+    out: list[str] = []
+    stack: list[str] = []
+    in_str = esc = False
+    for ch in raw:
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "{[":
+            stack.append(ch)
+        elif ch in "}]":
+            want = "{" if ch == "}" else "["
+            while stack and stack[-1] != want:
+                out.append("]" if stack.pop() == "[" else "}")
+            if not stack:
+                continue
             stack.pop()
-    closing = "".join("]" if b == "[" else "}" for b in reversed(stack))
-    return raw + closing
+        out.append(ch)
+    closing = "".join("]" if bracket == "[" else "}" for bracket in reversed(stack))
+    return "".join(out) + closing
+
+
+def _close_json(raw: str) -> str:
+    """Repair JSON cut short by a token limit: drop the half-written tail, close brackets."""
+    raw = raw.rstrip()
+    stack, in_str, safe = _scan(raw)
+    if in_str:
+        if not safe:
+            raise ScriptError("The model returned no usable JSON.")
+        raw = raw[:safe]
+        stack, _, _ = _scan(raw)
+    closing = "".join("]" if bracket == "[" else "}" for bracket in reversed(stack))
+    return re.sub(r",\s*$", "", raw) + closing
+
+
+def _loads(candidate: str) -> dict[str, Any] | None:
+    cleaned = re.sub(r",\s*([}\]])", r"\1", candidate)
+    for kwargs in ({}, {"strict": False}):
+        try:
+            data = json.loads(cleaned, **kwargs)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            return data
+    try:  # models sometimes append one closing bracket too many
+        data, _ = json.JSONDecoder().raw_decode(cleaned)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _closed(body: str) -> str:
+    try:
+        return _close_json(body)
+    except ScriptError:
+        return body
 
 
 def _extract_json(text: str) -> dict[str, Any]:
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
-    start = text.find("{")
-    if start == -1:
+    starts = [match.start() for match in re.finditer(r"\{", text)][:8]
+    if not starts:
         raise ScriptError("The model did not return JSON.")
-    body = text[start:]
-    for candidate in (body, _close_json(body)):
-        try:
-            return json.loads(re.sub(r",\s*([}\]])", r"\1", candidate))
-        except json.JSONDecodeError:
-            continue
+    for start in starts:
+        body = text[start:]
+        for repair in (_loads, lambda b: _loads(_closed(b)),
+                       lambda b: _loads(_balance(_closed(b)))):
+            data = repair(body)
+            if data is not None and data:
+                return data
+    log.warning("json: unparsable answer (%s chars): %s … %s", len(text),
+                text[:200].replace("\n", " "), text[-200:].replace("\n", " "))
     raise ScriptError("Could not parse the script JSON returned by the model.")
 
 
@@ -357,8 +424,11 @@ def generate_story(brief: Brief, check: Callable[[], None] | None = None) -> Sto
     chapters = [c for c in bible.get("chapters", []) if isinstance(c, dict)]
     if not chapters:
         raise ScriptError("The script writer returned no chapters. Try again or paste a script.")
+    log.info("script: outline returned %s of %s chapters", len(chapters), brief.scenes)
     guard()
     chapters = _complete_outline(brief, bible, chapters)[: brief.scenes]
+    if len(chapters) < brief.scenes:
+        log.warning("script: only %s of %s chapters available", len(chapters), brief.scenes)
 
     scenes: list[dict[str, Any]] = []
     previous_tail = ""
@@ -415,7 +485,9 @@ def _hashtags(bible: dict[str, Any], brief: Brief, title: str) -> list[str]:
 def _complete_outline(brief: Brief, bible: dict[str, Any],
                       chapters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Ask for the missing chapters when the model stops short of the requested count."""
-    while len(chapters) < brief.scenes:
+    for round_no in range(4):
+        if len(chapters) >= brief.scenes:
+            break
         need = brief.scenes - len(chapters)
         listed = "\n".join(f'{i + 1}. {c.get("heading", "")} — {c.get("summary", "")}'
                            for i, c in enumerate(chapters))
@@ -432,10 +504,12 @@ Return ONLY JSON: {{"chapters":[{{"heading":"short chapter title","summary":"1-2
             data = _extract_json(_chat([
                 {"role": "system", "content": SYSTEM},
                 {"role": "user", "content": prompt},
-            ], temperature=0.9, max_tokens=2500))
-        except ScriptError:
-            break
+            ], temperature=0.9, max_tokens=6000))
+        except ScriptError as exc:
+            log.warning("script: outline completion round %s failed: %s", round_no + 1, exc)
+            continue
         extra = [c for c in data.get("chapters", []) if isinstance(c, dict) and c.get("summary")]
+        log.info("script: outline completion round %s asked %s, got %s", round_no + 1, need, len(extra))
         if not extra:
             break
         chapters.extend(extra[:need])
@@ -472,7 +546,7 @@ Return ONLY JSON: {{"narration":"at least {int(target * 0.85)} words"}}"""
                 data = _extract_json(_chat([
                     {"role": "system", "content": SYSTEM},
                     {"role": "user", "content": prompt},
-                ], temperature=0.9, max_tokens=4000))
+                ], temperature=0.9, max_tokens=6000))
             except ScriptError as exc:
                 log.warning("script: top-up failed for scene %s: %s", index + 1, exc)
                 time.sleep(10)
@@ -494,7 +568,7 @@ def _write_batch(brief: Brief, bible: dict[str, Any], batch: list[dict[str, Any]
     ]
     try:
         data = _extract_json(_chat(messages, temperature=0.9,
-                                   max_tokens=min(16000, 500 + len(batch) * brief.words_per_scene * 6)))
+                                   max_tokens=min(16000, max(6000, 500 + len(batch) * brief.words_per_scene * 6))))
         got = [s for s in data.get("scenes", []) if isinstance(s, dict)]
     except ScriptError:
         got = []
