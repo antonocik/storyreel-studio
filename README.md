@@ -25,9 +25,15 @@ berwarna emas, kata lain tetap putih.
 
 ## Coba di browser (GitHub Pages)
 
-Versi statis berjalan penuh di browser tanpa server: naskah dari LLM, latar
+Versi statis berjalan penuh di browser tanpa server: naskah dari OpenAI, latar
 sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke,
 dan rekaman `.webm` via MediaRecorder.
+
+Naskah memakai **OpenAI Chat Completions** dengan API key milik Anda sendiri yang
+ditempel di halaman (disimpan di `localStorage` hanya jika Anda mencentang "Ingat
+kunci di browser ini"). Kunci dikirim langsung dari browser ke `api.openai.com`,
+tidak lewat server mana pun. Tanpa kunci, halaman menawarkan cerita contoh lokal
+supaya alur putar/rekam tetap bisa dicoba.
 
 **https://antonocik.github.io/storyreel-studio/**
 

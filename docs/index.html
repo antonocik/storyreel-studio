@@ -135,6 +135,27 @@
   button.ghost { background: transparent; }
   .hint { font-size: 12px; color: var(--ink-faint); margin: 12px 0 0; }
 
+  details.llm {
+    border: 1px solid var(--line); border-radius: var(--r-sm);
+    background: rgba(0, 0, 0, 0.22); padding: 10px 13px; margin-bottom: 14px;
+  }
+  details.llm > summary {
+    cursor: pointer; font-size: 11px; font-weight: 600; color: var(--ink-dim);
+    letter-spacing: .09em; text-transform: uppercase; list-style: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  details.llm > summary::-webkit-details-marker { display: none; }
+  details.llm > summary::after { content: "▾"; color: var(--ink-faint); }
+  details.llm[open] > summary::after { content: "▴"; }
+  details.llm .llm-body { padding-top: 12px; }
+  details.llm .row { margin-bottom: 2px; }
+  .check {
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px;
+    color: var(--ink-dim); cursor: pointer;
+  }
+  .check input { accent-color: var(--accent); width: 15px; height: 15px; flex: none; }
+  .field-note { font-size: 11.5px; color: var(--ink-faint); margin: 9px 0 0; line-height: 1.5; }
+
   .stage-wrap {
     position: relative; border-radius: var(--r); overflow: hidden;
     border: 1px solid var(--line-2); background: #05070a;
@@ -212,7 +233,7 @@
     </div>
   </div>
   <div class="badges">
-    <span class="badge"><span class="dot"></span>Naskah <b id="llmBadge">pollinations</b></span>
+    <span class="badge"><span class="dot"></span>Naskah <b id="llmBadge">openai</b></span>
     <span class="badge"><span class="dot"></span>Narasi <b id="voiceBadge">Web Speech</b></span>
     <span class="badge"><span class="dot"></span>Render <b>canvas</b></span>
     <a class="badge" href="https://github.com/antonocik/storyreel-studio" target="_blank" rel="noopener">Repo ↗</a>
@@ -269,11 +290,40 @@
       </label>
     </div>
 
+    <details class="llm" open>
+      <summary>Penulis naskah · OpenAI</summary>
+      <div class="llm-body">
+        <label class="field">
+          <span>OpenAI API key</span>
+          <input type="password" id="apiKey" placeholder="sk-proj-…" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="row">
+          <label class="field">
+            <span>Model</span>
+            <select id="model">
+              <option value="gpt-4o-mini" selected>gpt-4o-mini</option>
+              <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+              <option value="gpt-4o">gpt-4o</option>
+              <option value="gpt-4.1">gpt-4.1</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Base URL</span>
+            <input type="text" id="baseUrl" value="https://api.openai.com/v1" spellcheck="false">
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci di browser ini</span></label>
+        <p class="field-note">Kunci dikirim langsung dari browser ke api.openai.com, tidak lewat server mana pun. Halaman ini publik — jangan menaruh kunci di dalam kode.</p>
+        <button class="ghost" id="testKey" type="button" style="margin-top:10px">Tes kunci</button>
+      </div>
+    </details>
+
     <div class="actions">
       <button class="primary" id="generate">Buat cerita</button>
       <button class="ghost" id="demo">Isi contoh</button>
+      <button class="ghost" id="offline" hidden>Pakai cerita contoh</button>
     </div>
-    <p class="hint" id="status">Naskah dibuat lewat text.pollinations.ai. Kalau jaringan diblokir, cerita cadangan lokal dipakai.</p>
+    <p class="hint" id="status">Naskah dibuat lewat OpenAI Chat Completions memakai kunci API Anda sendiri.</p>
   </section>
 
   <section class="panel">
@@ -316,7 +366,7 @@
   </section>
 
   <footer>
-    <p><b>Web Edition</b> menjalankan seluruh pipeline di browser: naskah dari LLM, latar sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke dibakar ke gambar, dan rekaman memakai MediaRecorder.</p>
+    <p><b>Web Edition</b> menjalankan seluruh pipeline di browser: naskah dari OpenAI, latar sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke dibakar ke gambar, dan rekaman memakai MediaRecorder.</p>
     <p>Butuh MP4 dengan narasi <code>edge-tts</code>, gambar AI, thumbnail, dan deskripsi YouTube? Jalankan aplikasi penuhnya: <a href="https://github.com/antonocik/storyreel-studio#cara-menjalankan" target="_blank" rel="noopener">instruksi di README</a>.</p>
   </footer>
 </main>
@@ -825,37 +875,48 @@ Return ONLY this JSON and nothing else:
     return JSON.parse(clean.slice(start, end + 1));
   }
 
-  async function generateStory() {
-    const premise = $("#premise").value.trim();
-    if (!premise) { toast("Isi premis cerita dulu."); $("#premise").focus(); return; }
-    const count = Number($("#scenes").value);
-    const perScene = Number($("#words").value);
-    const lang = $("#language").value;
-    const button = $("#generate");
-    button.disabled = true;
-    button.textContent = "Menulis…";
-    $("#status").textContent = "Menghubungi penulis naskah…";
+  const SYSTEM_PROMPT = "You are a screenwriter for a story-recap YouTube channel. You answer with one JSON object and nothing else.";
 
-    const prompt = promptFor(premise, count, perScene, lang);
-    const url = `https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai&json=true&private=true&seed=${Date.now() % 99991}`;
-    let story;
+  const readKey = () => $("#apiKey").value.trim();
+
+  function saveKey() {
     try {
-      const res = await fetch(url, { headers: { Accept: "application/json" } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      story = extractJson(await res.text());
-      $("#llmBadge").textContent = "pollinations";
-    } catch (err) {
-      console.warn("story generation failed:", err);
-      story = localStory(premise, count, lang);
-      $("#llmBadge").textContent = "lokal";
-      toast("Penulis naskah daring tidak bisa dipakai — cerita cadangan lokal dimuat.");
-    }
+      if ($("#remember").checked && readKey()) {
+        localStorage.setItem("srs.openai", JSON.stringify({
+          key: readKey(),
+          model: $("#model").value,
+          base: $("#baseUrl").value.trim(),
+        }));
+      } else {
+        localStorage.removeItem("srs.openai");
+      }
+    } catch (err) { /* storage can be blocked */ }
+  }
 
-    let chapters = (story.chapters || []).filter((c) => c && c.narration);
-    if (!chapters.length) {
-      story = localStory(premise, count, lang);
-      chapters = story.chapters;
+  function refreshLlmBadge() {
+    const model = $("#model").value;
+    $("#llmBadge").textContent = readKey() ? `openai · ${model}` : "openai · kunci kosong";
+    $("#llmBadge").title = readKey()
+      ? `Chat Completions · ${model}`
+      : "Isi API key OpenAI untuk menulis naskah";
+  }
+
+  function describeError(status, payload) {
+    const code = `${payload?.error?.code || ""} ${payload?.error?.type || ""}`.toLowerCase();
+    if (status === 401) return "Kunci API ditolak (401). Periksa kuncinya di platform.openai.com/api-keys.";
+    if (status === 429 && /credit|quota|billing/.test(code)) {
+      return "Kredit OpenAI habis (429). Tambah saldo di platform.openai.com/settings/organization/billing.";
     }
+    if (status === 429) return "Kena rate limit OpenAI (429). Tunggu sebentar lalu coba lagi.";
+    if (status === 404) return "Model tidak tersedia untuk kunci ini (404). Pilih model lain.";
+    if (status === 400) return `Permintaan ditolak (400): ${payload?.error?.message || "format tidak valid"}`;
+    const detail = payload?.error?.message ? `: ${payload.error.message}` : "";
+    return `OpenAI membalas ${status}${detail}`;
+  }
+
+  function applyStory(story, premise, count, source) {
+    const chapters = (story.chapters || []).filter((chapter) => chapter && chapter.narration);
+    if (!chapters.length) throw new Error("Model tidak mengembalikan babak. Coba lagi.");
 
     state.story = {
       title: String(story.title || premise.slice(0, 60)).trim(),
@@ -872,9 +933,91 @@ Return ONLY this JSON and nothing else:
     drawPreview();
     ["#play", "#record", "#srt", "#script", "#thumb"].forEach((sel) => { $(sel).disabled = false; });
     $("#stageEmpty").style.display = "none";
-    $("#status").textContent = `Siap: ${state.scenes.length} babak, ${words(state.scenes.map((s) => s.narration).join(" ")).length} kata.`;
-    button.disabled = false;
-    button.textContent = "Buat cerita";
+    $("#llmBadge").textContent = source;
+    $("#status").textContent = `Siap: ${state.scenes.length} babak, ${words(state.scenes.map((scene) => scene.narration).join(" ")).length} kata.`;
+  }
+
+  const apiBase = () => ($("#baseUrl").value.trim() || "https://api.openai.com/v1").replace(/\/+$/, "");
+
+  async function checkKey() {
+    const key = readKey();
+    if (!key) return { ok: false, message: "Isi OpenAI API key dulu." };
+    try {
+      const res = await fetch(`${apiBase()}/models`, { headers: { Authorization: `Bearer ${key}` } });
+      if (res.ok) return { ok: true };
+      const payload = await res.json().catch(() => null);
+      return { ok: false, message: describeError(res.status, payload) };
+    } catch (err) {
+      console.warn("key check failed:", err);
+      return { ok: false, message: "Tidak bisa menghubungi api.openai.com (jaringan atau CORS)." };
+    }
+  }
+
+  function failGeneration(message) {
+    $("#status").textContent = message;
+    $("#llmBadge").textContent = "openai · gagal";
+    $("#offline").hidden = false;
+    toast(message);
+  }
+
+  async function generateStory() {
+    const premise = $("#premise").value.trim();
+    if (!premise) { toast("Isi premis cerita dulu."); $("#premise").focus(); return; }
+    if (!readKey()) { toast("Isi OpenAI API key dulu."); $("#apiKey").focus(); return; }
+
+    const count = Number($("#scenes").value);
+    const perScene = Number($("#words").value);
+    const lang = $("#language").value;
+    const model = $("#model").value;
+    const button = $("#generate");
+    button.disabled = true;
+    button.textContent = "Menulis…";
+    $("#offline").hidden = true;
+    saveKey();
+
+    try {
+      $("#status").textContent = "Memeriksa kunci API…";
+      const check = await checkKey();
+      if (!check.ok) { failGeneration(check.message); return; }
+
+      $("#status").textContent = `Menghubungi ${model}…`;
+      const res = await fetch(`${apiBase()}/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${readKey()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          temperature: 0.9,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: promptFor(premise, count, perScene, lang) },
+          ],
+        }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(describeError(res.status, payload));
+      const content = payload?.choices?.[0]?.message?.content || "";
+      applyStory(extractJson(content), premise, count, `openai · ${model}`);
+    } catch (err) {
+      console.warn("story generation failed:", err);
+      failGeneration(err instanceof TypeError
+        ? "OpenAI menutup koneksi tanpa header CORS — biasanya karena kunci ditolak. Periksa kunci API Anda."
+        : err.message === "no json in answer"
+          ? "Model tidak mengembalikan JSON. Coba lagi."
+          : err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Buat cerita";
+    }
+  }
+
+  function useOfflineStory() {
+    if (!$("#premise").value.trim()) $("#premise").value = SAMPLES[0];
+    const premise = $("#premise").value.trim();
+    const count = Number($("#scenes").value);
+    applyStory(localStory(premise, count, $("#language").value), premise, count, "contoh lokal");
+    $("#offline").hidden = true;
+    toast("Cerita contoh lokal dimuat, tanpa OpenAI.");
   }
 
   function localStory(premise, count, lang) {
@@ -1060,6 +1203,28 @@ Return ONLY this JSON and nothing else:
       $("#voiceHint").textContent = "Browser ini tidak punya Web Speech API; video tetap bisa direkam tanpa narasi.";
     }
 
+    try {
+      const saved = JSON.parse(localStorage.getItem("srs.openai") || "null");
+      if (saved && saved.key) {
+        $("#apiKey").value = saved.key;
+        if (saved.model && $("#model").querySelector(`option[value="${saved.model}"]`)) $("#model").value = saved.model;
+        if (saved.base) $("#baseUrl").value = saved.base;
+        $("#remember").checked = true;
+      }
+    } catch (err) { /* ignore unreadable storage */ }
+    refreshLlmBadge();
+
+    $("#apiKey").addEventListener("input", refreshLlmBadge);
+    $("#model").addEventListener("change", () => { refreshLlmBadge(); saveKey(); });
+    $("#remember").addEventListener("change", saveKey);
+    $("#offline").addEventListener("click", useOfflineStory);
+    $("#testKey").addEventListener("click", async () => {
+      $("#testKey").disabled = true;
+      const result = await checkKey();
+      $("#testKey").disabled = false;
+      $("#status").textContent = result.ok ? "Kunci API valid." : result.message;
+      toast(result.ok ? "Kunci API valid." : result.message);
+    });
     $("#generate").addEventListener("click", generateStory);
     $("#demo").addEventListener("click", () => { $("#premise").value = SAMPLES[0]; $("#premise").focus(); });
     $("#play").addEventListener("click", play);

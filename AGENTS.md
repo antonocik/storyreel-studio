@@ -146,11 +146,21 @@ value. OpenAI has no credits on this account yet, so every run currently falls b
 
 https://antonocik.github.io/storyreel-studio/ serves `docs/index.html`, a single
 self-contained file that runs the whole pipeline in the browser: story text from
-`text.pollinations.ai` (GET, CORS `*`) with a local template fallback, procedural
+OpenAI Chat Completions (`POST /v1/chat/completions`, `response_format`
+`json_object`) using a key the visitor pastes in, procedural
 canvas art per scene, a 3.2 s title segment, chapter cards, karaoke subtitles,
 Web Speech narration synced through `onboundary`, a WebAudio pad, and a
 MediaRecorder `.webm` export (music + subtitles only, since browser TTS audio
 cannot be captured).
+
+OpenAI from the browser: the key lives in `localStorage` (only with the "ingat"
+checkbox) and goes straight to `api.openai.com`; CORS is allowed for any origin,
+including `authorization` in preflight. `GET /v1/models` returns
+`access-control-allow-origin` even on 401, so the page checks the key there first —
+`POST /v1/chat/completions` sends no CORS header on 401, which would otherwise look
+like a network failure. Quota exhaustion arrives as 429 `credit_balance_exhausted`
+with CORS intact. Without a usable key the page offers the local sample story
+instead of falling back to another provider.
 
 Pages config: source `main` → `/docs`, legacy build, `docs/.nojekyll` present.
 Changing the source path needs `POST /repos/{owner}/{repo}/pages/builds` to make
