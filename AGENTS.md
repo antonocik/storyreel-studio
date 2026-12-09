@@ -131,3 +131,12 @@ The GitHub App token available in this environment is read-only, so pushes need 
 PAT supplied at run time (`git -c credential.helper=…`); never store it in
 `.git/config` or commit it.
 
+## Naskah (LLM) routing
+
+`app/llm.py` walks `provider_chain()`: the configured provider first, then
+`LLM_FALLBACK` (set to `pollinations` in `.env`). A 401/403 or a quota body
+(`insufficient_quota`, `credit_balance_exhausted`, …) is treated as permanent, so
+the chain moves on immediately instead of burning the five retries. `active_provider()`
+reports who actually answered and the topbar badge shows that, not the configured
+value. OpenAI has no credits on this account yet, so every run currently falls back.
+
