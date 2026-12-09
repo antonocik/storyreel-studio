@@ -124,3 +124,10 @@ Conventions worth keeping:
 - Bump the `?v=` query on `style.css`/`app.js` in `index.html` after editing them,
   otherwise the browser keeps the cached copy.
 
+## Remote
+
+`origin` → https://github.com/antonocik/storyreel-studio (private, branch `master`).
+The GitHub App token available in this environment is read-only, so pushes need a
+PAT supplied at run time (`git -c credential.helper=…`); never store it in
+`.git/config` or commit it.
+
