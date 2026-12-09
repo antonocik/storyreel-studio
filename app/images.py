@@ -104,9 +104,18 @@ async def _gemini_image(prompt: str, width: int, height: int) -> bytes:
     raise RuntimeError(f"Gemini image failed ({last})")
 
 
+def _openai_size(width: int, height: int) -> str:
+    """gpt-image models only accept 1536x1024 / 1024x1536 / 1024x1024."""
+    if width > height:
+        return "1536x1024"
+    if height > width:
+        return "1024x1536"
+    return "1024x1024"
+
+
 async def _openai_image(prompt: str, width: int, height: int) -> bytes:
-    size = "1792x1024" if width >= height else "1024x1792"
-    payload = {"model": settings.image_model, "prompt": prompt[:3800], "size": size, "n": 1}
+    payload = {"model": settings.image_model, "prompt": prompt[:3800],
+               "size": _openai_size(width, height), "n": 1}
     headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
     async with httpx.AsyncClient(timeout=300) as client:
         resp = await client.post(
