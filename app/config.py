@@ -101,16 +101,26 @@ class Settings:
     llm_base_url: str = os.getenv("LLM_BASE_URL", "https://text.pollinations.ai/openai")
     llm_api_key: str = os.getenv("LLM_API_KEY", "")
     image_provider: str = os.getenv("IMAGE_PROVIDER", "auto")
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
+    gemini_base_url: str = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
+    gemini_text_model: str = os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash")
+    gemini_image_model: str = os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
+    gemini_image_size: str = os.getenv("GEMINI_IMAGE_SIZE", "")
+    gemini_thinking_budget: int = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
     pollinations_token: str = os.getenv("POLLINATIONS_TOKEN", "")
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
     openai_base_url: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
     image_model: str = os.getenv("IMAGE_MODEL", "gpt-image-1")
-    image_min_interval: float = float(os.getenv("IMAGE_MIN_INTERVAL", "46"))
+    image_min_interval: float = float(os.getenv("IMAGE_MIN_INTERVAL", "7"))
     max_scenes: int = int(os.getenv("MAX_SCENES", "80"))
 
     @property
     def has_openai(self) -> bool:
         return bool(self.openai_api_key)
+
+    @property
+    def has_gemini(self) -> bool:
+        return bool(self.gemini_api_key)
 
 
 settings = Settings()

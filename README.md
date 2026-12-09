@@ -21,15 +21,20 @@ babak, membangkitkan suara narator, lalu merender MP4 lewat ffmpeg.
 ## Cara menjalankan
 
 ```bash
-pip install -r requirements.txt      # butuh ffmpeg di PATH
+export GEMINI_API_KEY=...            # https://aistudio.google.com/apikey
 ./run.sh                             # http://localhost:12000
 ```
 
-`ffmpeg` harus terpasang (`apt-get install ffmpeg`). Tidak ada API key yang wajib:
+`run.sh` menyiapkan `.venv` + dependensi dan memasang `ffmpeg` bila belum ada, jadi
+aman dijalankan di container yang baru dibangun.
 
-- **Naskah** — model gratis `openai-fast` lewat Pollinations (bisa diganti ke OpenAI).
-- **Gambar** — Pollinations `flux` (gratis, ±1 gambar/45 detik per IP) atau mode
-  "latar sinematik instan" yang dibuat lokal dengan Pillow.
+Provider dipilih otomatis sesuai kunci yang tersedia:
+
+- **Naskah** — Gemini `gemini-2.5-flash` bila `GEMINI_API_KEY` ada; tanpa kunci
+  memakai endpoint chat gratis `openai-fast` lewat Pollinations.
+- **Gambar** — Gemini `gemini-2.5-flash-image`, satu gambar per babak dengan rasio
+  mengikuti format video; kalau kuota habis atau gambar ditolak, otomatis jatuh ke
+  "latar sinematik instan" yang digambar lokal dengan Pillow.
 - **Suara** — `edge-tts` (gratis, puluhan bahasa, termasuk id-ID Ardi & Gadis).
 - **Render** — ffmpeg lokal.
 
@@ -57,20 +62,25 @@ Durasi ≈ `jumlah babak × kata per babak ÷ 155 kata/menit`.
 | 60 menit | 32 | 290 |
 | 120 menit | 40 | 465 (naikkan `max` slider di server) |
 
-Waktu render kira-kira 1× durasi video untuk 1080p di CPU, ditambah waktu gambar
-(±45 detik/babak pada kuota gratis).
+Waktu render kira-kira 1× durasi video untuk 1080p di CPU, ditambah ±10 detik per
+babak untuk gambar Gemini.
 
 ## Konfigurasi (environment variable)
 
 | Variabel | Default | Fungsi |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `auto` | `pollinations`, `openai`, `offline` |
-| `LLM_MODEL` | `openai-fast` | Model chat |
+| `GEMINI_API_KEY` | – | Kunci Google AI Studio; mengaktifkan Gemini untuk naskah + gambar |
+| `GEMINI_TEXT_MODEL` | `gemini-2.5-flash` | Model penulis naskah |
+| `GEMINI_IMAGE_MODEL` | `gemini-2.5-flash-image` | Model gambar per babak |
+| `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung (mis. Gemini 3 Pro Image) |
+| `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati, lebih cepat & hemat |
+| `LLM_PROVIDER` | `auto` | `gemini`, `pollinations`, `openai`, `offline` |
+| `LLM_MODEL` | `openai-fast` | Model chat untuk jalur Pollinations/OpenAI |
 | `LLM_API_KEY` / `LLM_BASE_URL` | – | Endpoint chat OpenAI-compatible lain |
-| `POLLINATIONS_TOKEN` | – | Menghilangkan batas 45 detik/gambar |
-| `IMAGE_PROVIDER` | `auto` | `pollinations`, `openai`, `procedural` |
-| `OPENAI_API_KEY` | – | Dipakai untuk `gpt-image-1` + chat |
-| `IMAGE_MIN_INTERVAL` | `46` | Jeda antar permintaan gambar (detik) |
+| `IMAGE_PROVIDER` | `auto` | `gemini`, `openai`, `procedural` |
+| `POLLINATIONS_TOKEN` | – | Opsional, untuk jalur naskah cadangan |
+| `OPENAI_API_KEY` | – | Alternatif: `gpt-image-1` + chat |
+| `IMAGE_MIN_INTERVAL` | `7` | Jeda antar permintaan gambar (detik) |
 | `MAX_SCENES` | `80` | Batas jumlah babak |
 
 ## API
@@ -104,7 +114,7 @@ curl -X POST localhost:12000/api/jobs -H 'Content-Type: application/json' -d '{
 - YouTube mewajibkan penanda konten sintetis/AI. Deskripsi yang dihasilkan sudah
   menyertakan disclaimer fiksi; tambahkan label "altered or synthetic content"
   saat mengunggah.
-- Batas gratis Pollinations bersifat per IP dan bisa berubah. Untuk produksi rutin,
-  isi `POLLINATIONS_TOKEN` atau `OPENAI_API_KEY`.
+- Kuota Gemini gratis dibatasi per menit; kalau sebuah gambar ditolak, aplikasi
+  memakai latar sinematik lokal supaya render tetap selesai.
 - Aplikasi ini tanpa autentikasi: jalankan di mesin/port privat, jangan diekspos
   ke internet terbuka.

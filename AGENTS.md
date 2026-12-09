@@ -28,15 +28,20 @@ curl -s -X POST localhost:12000/api/jobs -H 'Content-Type: application/json' \
 curl -s localhost:12000/api/jobs/<id>
 ```
 
-`image_mode: "procedural"` renders in seconds; `"ai"` is rate limited by
-Pollinations (1 image / 45 s per IP) so it is slow.
+`image_mode: "procedural"` renders in seconds; `"ai"` calls Gemini
+(`gemini-2.5-flash-image`, ~10 s per image) and falls back to the procedural
+painter whenever the call fails.
+
+Set `GEMINI_API_KEY` to use Gemini for both script and images. Without a key the
+app still runs: scripts go through the free Pollinations chat endpoint and every
+frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
 
 ## Layout
 
 - `app/config.py` — voices, styles, aspect presets, env-driven `Settings`.
-- `app/llm.py` — story outline + batched narration, JSON salvage, manual-script
-  parsing, YouTube description builder.
-- `app/images.py` — Pollinations/OpenAI image fetch with rate gate, procedural
+- `app/llm.py` — Gemini/Pollinations/OpenAI chat transport, story outline +
+  batched narration, JSON salvage, manual-script parsing, description builder.
+- `app/images.py` — Gemini/OpenAI image fetch with rate gate, procedural
   fallback painter, cover-crop helper.
 - `app/tts.py` — edge-tts synthesis with word boundaries and punctuation restore.
 - `app/subtitles.py` — cue grouping, ASS (burn-in) and SRT writers.

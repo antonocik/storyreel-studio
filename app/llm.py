@@ -77,9 +77,25 @@ class Story:
 def _provider() -> str:
     if settings.llm_provider != "auto":
         return settings.llm_provider
+    if settings.gemini_api_key:
+        return "gemini"
     if settings.openai_api_key:
         return "openai"
     return "pollinations"
+
+
+def provider_name() -> str:
+    """Script backend that the current settings resolve to."""
+    return _provider()
+
+
+def model_name() -> str:
+    provider = _provider()
+    if provider == "gemini":
+        return settings.gemini_text_model
+    if provider == "openai":
+        return settings.llm_model if settings.llm_model != "openai-fast" else "gpt-4o-mini"
+    return settings.llm_model
 
 
 def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
@@ -88,17 +104,22 @@ def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
     if provider == "offline":
         raise ScriptError("LLM offline: paste your own script instead of a brief.")
 
-    if provider == "openai":
+    if provider == "gemini":
+        url = (f"{settings.gemini_base_url.rstrip('/')}"
+               f"/models/{settings.gemini_text_model}:generateContent")
+        headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
+        payload = _gemini_payload(messages, temperature, max_tokens)
+    elif provider == "openai":
         url = settings.openai_base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
         model = settings.llm_model if settings.llm_model != "openai-fast" else "gpt-4o-mini"
+        payload = {"model": model, "messages": messages,
+                   "temperature": temperature, "max_tokens": max_tokens}
     else:
         url = settings.llm_base_url
         headers = {"Authorization": f"Bearer {settings.pollinations_token}"} if settings.pollinations_token else {}
-        model = settings.llm_model
-
-    payload = {"model": model, "messages": messages,
-               "temperature": temperature, "max_tokens": max_tokens}
+        payload = {"model": settings.llm_model, "messages": messages,
+                   "temperature": temperature, "max_tokens": max_tokens}
 
     last_error = ""
     for attempt in range(retries):
@@ -112,12 +133,50 @@ def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
                             resp.status_code, delay, attempt + 1, retries)
                 time.sleep(min(delay, 60))
                 continue
-            resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"]
+            if resp.status_code >= 400:
+                raise ScriptError(f"LLM request failed: HTTP {resp.status_code}: {resp.text[:200]}")
+            data = resp.json()
+            if provider == "gemini":
+                return _gemini_text(data)
+            return data["choices"][0]["message"]["content"]
+        except ScriptError:
+            raise
         except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
             last_error = f"{type(exc).__name__}: {exc}"
             time.sleep(4 + attempt * 5)
     raise ScriptError(f"LLM request failed: {last_error}")
+
+
+def _gemini_payload(messages: list[dict[str, str]], temperature: float,
+                    max_tokens: int) -> dict[str, Any]:
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    contents = [
+        {"role": "model" if m["role"] == "assistant" else "user",
+         "parts": [{"text": m["content"]}]}
+        for m in messages if m["role"] != "system"
+    ]
+    payload: dict[str, Any] = {
+        "contents": contents,
+        "generationConfig": {
+            "temperature": temperature,
+            "maxOutputTokens": max_tokens,
+            "responseMimeType": "application/json",
+            "thinkingConfig": {"thinkingBudget": settings.gemini_thinking_budget},
+        },
+    }
+    if system:
+        payload["systemInstruction"] = {"parts": [{"text": system}]}
+    return payload
+
+
+def _gemini_text(data: dict[str, Any]) -> str:
+    candidates = data.get("candidates") or [{}]
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    text = "".join(part.get("text", "") for part in parts)
+    if not text.strip():
+        reason = candidates[0].get("finishReason") or (data.get("promptFeedback") or {}).get("blockReason")
+        raise ScriptError(f"Gemini returned no text ({reason or 'empty response'}).")
+    return text
 
 
 # --------------------------------------------------------------------- JSON helpers
