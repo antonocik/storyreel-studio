@@ -50,7 +50,8 @@ def build_cues(words: list[dict], *, max_chars: int = 64, max_dur: float = 4.8,
         text = " ".join(w["text"] for w in buf)
         start = buf[0]["start"]
         end = max(buf[-1]["end"], start + min_dur)
-        cues.append({"start": start, "end": min(end, start + max_dur + 1.2), "text": _clean(text)})
+        cues.append({"start": start, "end": min(end, start + max_dur + 1.2),
+                     "text": _clean(text), "words": list(buf)})
         buf.clear()
 
     for word in words:
@@ -68,8 +69,30 @@ def build_cues(words: list[dict], *, max_chars: int = 64, max_dur: float = 4.8,
     return [c for c in cues if c["end"] > c["start"] and c["text"]]
 
 
+HIGHLIGHT = r"{\c&H78BEE6&}"
+UNHIGHLIGHT = r"{\c&HFFFFFF&}"
+
+
+def _karaoke(cue: dict) -> list[tuple[float, float, str]]:
+    """One line per word so the spoken word lights up while the cue stays readable."""
+    words = cue.get("words") or []
+    if len(words) < 2:
+        return []
+    shots = []
+    for i, word in enumerate(words):
+        start = max(cue["start"], word["start"])
+        end = min(cue["end"], words[i + 1]["start"] if i + 1 < len(words) else cue["end"])
+        if end - start < 0.12:
+            continue
+        parts = [(HIGHLIGHT + _clean(w["text"]) + UNHIGHLIGHT) if j == i else _clean(w["text"])
+                 for j, w in enumerate(words)]
+        shots.append((start, end, " ".join(parts)))
+    return shots
+
+
 def build_ass(path: Path, *, cues: list[dict], chapters: list[dict], title_card: dict | None,
-              width: int, height: int, kicker: str | None = None) -> Path:
+              width: int, height: int, kicker: str | None = None,
+              highlight: bool = False) -> Path:
     scale = min(width, height) / 1080
     portrait = height > width
     header = ASS_HEADER.format(
@@ -115,6 +138,14 @@ def build_ass(path: Path, *, cues: list[dict], chapters: list[dict], title_card:
         )
 
     for cue in cues:
+        shots = _karaoke(cue) if highlight else []
+        for k, (start, end, text) in enumerate(shots):
+            fade = r"{\fad(140,0)}" if k == 0 else ""
+            lines.append(
+                f"Dialogue: 0,{_ts(start)},{_ts(end)},Narration,,0,0,0,,{fade}{text}"
+            )
+        if shots:
+            continue
         lines.append(
             f"Dialogue: 0,{_ts(cue['start'])},{_ts(cue['end'])},Narration,,0,0,0,,"
             f"{{\\fad(120,120)}}{cue['text']}"

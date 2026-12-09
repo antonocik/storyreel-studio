@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>StoryReel Studio — Generator Video Cerita</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="/static/style.css?v=5" />
+<link rel="stylesheet" href="/static/style.css?v=6" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>" />
 </head>
 <body>
@@ -111,6 +111,11 @@
       <span>Bakar subtitle ke dalam video</span>
     </label>
 
+    <label class="check">
+      <input type="checkbox" id="highlightWords" checked />
+      <span>Sorot kata yang sedang dibaca (gaya karaoke)</span>
+    </label>
+
     <div class="actions">
       <button class="btn ghost" id="btnScript">Tulis naskah dulu</button>
       <button class="btn primary" id="btnRender">Buat video</button>
@@ -205,6 +210,6 @@
 </footer>
 
 <div class="toast" id="toast"></div>
-<script src="/static/app.js?v=6"></script>
+<script src="/static/app.js?v=7"></script>
 </body>
 </html>

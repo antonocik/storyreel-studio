@@ -253,7 +253,6 @@ def procedural_art(prompt: str, size: tuple[int, int], palette: list[tuple[int, 
         draw.line([x, y, x + length, y], fill=(*warm, max(0, alpha)), width=1)
 
     # foreground landmarks, picked per scene so chapters look different
-    silhouette = (*_shift(dark, 0.45), 245)
     bank = int(h * rng.uniform(0.9, 0.96))
     edge = [(0, h)]
     step = max(24, w // 24)
@@ -261,19 +260,21 @@ def procedural_art(prompt: str, size: tuple[int, int], palette: list[tuple[int, 
         edge.append((x, bank + int(math.sin(x / w * 6.28 * rng.uniform(1.2, 2.4)) * h * 0.012)))
     edge.append((w, h))
     draw.polygon(edge, fill=(*_shift(dark, 0.38), 250))
+    # props sit on the near bank, so they need a tone that separates from it
+    prop = (*_shift(mid, 0.55), 250)
     props = rng.sample(["trees", "house", "boat", "birds", "reeds"], k=rng.randint(1, 2))
     if "trees" in props:
         for _ in range(rng.randint(2, 4)):
             tx = int(w * rng.uniform(0.02, 0.9))
             _mangrove(draw, tx, bank + rng.randint(0, h // 50), int(h * rng.uniform(0.14, 0.24)),
-                      silhouette, rng)
+                      prop, rng)
     if "house" in props:
         _stilt_house(draw, int(w * rng.uniform(0.5, 0.84)), bank + h // 70,
-                     int(h * rng.uniform(0.1, 0.15)), silhouette, warm)
+                     int(h * rng.uniform(0.1, 0.15)), prop, warm)
     if "boat" in props:
         _boat(draw, int(w * rng.uniform(0.05, 0.55)),
               int(water_top + (bank - water_top) * rng.uniform(0.3, 0.75)),
-              int(w * rng.uniform(0.07, 0.13)), silhouette)
+              int(w * rng.uniform(0.07, 0.13)), prop)
     if "birds" in props:
         _birds(draw, int(w * rng.uniform(0.3, 0.75)), int(h * rng.uniform(0.18, 0.34)),
                int(w * 0.09), rng.randint(3, 6), (*_shift(dark, 0.6), 170), rng)
@@ -282,7 +283,7 @@ def procedural_art(prompt: str, size: tuple[int, int], palette: list[tuple[int, 
             rx = rng.randrange(w)
             rh = int(h * rng.uniform(0.05, 0.11))
             draw.line([rx, bank + h // 80, rx + rng.randint(-6, 6), bank + h // 80 - rh],
-                      fill=silhouette, width=max(1, w // 900))
+                      fill=prop, width=max(1, w // 900))
 
     # haze + grain + vignette
     img = img.filter(ImageFilter.GaussianBlur(0.6))

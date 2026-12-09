@@ -101,3 +101,8 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
   takes a `check` callback, so a stop request lands within one LLM/TTS call.
 - When `burn_subtitles` is off, the ASS title card is not rendered, so
   `make_title_card` paints the title onto the plate instead.
+
+Cues carry their `words` list so `build_ass(highlight=True)` can emit one dialogue
+per word (karaoke). Only the first shot of a cue fades; later shots must not, or the
+whole block blinks on every word. Karaoke is off unless the request sets
+`highlight_words`.

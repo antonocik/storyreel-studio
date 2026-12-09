@@ -20,6 +20,8 @@ babak, membangkitkan suara narator, lalu merender MP4 lewat ffmpeg.
 
 Tombol **Paket .zip** mengunduh semua berkas di atas sekaligus dalam satu arsip,
 dan tombol **↻** di riwayat render mengulang render dengan setelan yang sama.
+Opsi **Sorot kata** membuat subtitle bergaya karaoke: kata yang sedang dibaca
+berwarna emas, kata lain tetap putih.
 
 ## Cara menjalankan
 
