@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import httpx
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 
 from .config import settings
@@ -287,7 +288,8 @@ def procedural_art(prompt: str, size: tuple[int, int], palette: list[tuple[int, 
     img = img.filter(ImageFilter.GaussianBlur(0.6))
     img = ImageEnhance.Contrast(img).enhance(1.08)
     img = ImageEnhance.Color(img).enhance(1.12)
-    grain = Image.effect_noise(size, 16).convert("L").convert("RGB")
+    noise = np.random.default_rng(_seed(prompt, index) + 1).integers(0, 256, (h, w), dtype=np.uint8)
+    grain = Image.fromarray(noise, "L").convert("RGB")
     img = Image.blend(img, grain, 0.05)
     mask = Image.new("L", size, 0)
     ImageDraw.Draw(mask).ellipse([-w * 0.25, -h * 0.35, w * 1.25, h * 1.35], fill=255)

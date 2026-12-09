@@ -4,10 +4,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import shutil
+import tempfile
 import threading
 import time
 import uuid
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -16,6 +19,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from . import images, llm
@@ -174,14 +178,20 @@ async def create_job(req: RenderRequest) -> dict[str, Any]:
     if req.aspect not in ASPECTS:
         raise HTTPException(400, "Rasio video tidak dikenal.")
 
-    job = Job(id=uuid.uuid4().hex[:12])
     payload = req.model_dump()
     if payload.get("story"):
         payload["story"]["language"] = req.language
+    return _start_job(payload, mode="story" if req.story else
+                      ("manual" if req.script_text.strip() else "auto"))
+
+
+def _start_job(payload: dict[str, Any], *, mode: str = "auto") -> dict[str, Any]:
+    job = Job(id=uuid.uuid4().hex[:12])
     job.config = {
-        "aspect": req.aspect, "style": req.style, "voice": req.voice,
-        "scenes": req.scenes, "image_mode": req.image_mode,
-        "mode": "story" if req.story else ("manual" if req.script_text.strip() else "auto"),
+        "aspect": payload.get("aspect", "16:9"), "style": payload.get("style", "period-drama"),
+        "voice": payload.get("voice", "id-ID-ArdiNeural"),
+        "scenes": payload.get("scenes", 8), "image_mode": payload.get("image_mode", "ai"),
+        "mode": mode, "request": payload,
     }
     with _LOCK:
         JOBS[job.id] = job
@@ -269,6 +279,49 @@ async def files(job_id: str, filename: str) -> FileResponse:
     return FileResponse(target)
 
 
+@app.get("/api/jobs/{job_id}/bundle")
+async def bundle(job_id: str) -> FileResponse:
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan.")
+    wanted = ("video.mp4", "subtitles.srt", "subtitles.ass", "thumbnail.jpg",
+              "description.txt", "metadata.json", "audio/music.mp3")
+    present = [name for name in wanted if (job.dir / name).is_file()]
+    if not present:
+        raise HTTPException(404, "Belum ada berkas untuk diunduh.")
+    title = _safe_title(job)
+    handle, tmp = tempfile.mkstemp(prefix=f"storyreel-{job_id}-", suffix=".zip")
+    os.close(handle)
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as archive:
+        for name in present:
+            archive.write(job.dir / name, arcname=f"{title}/{Path(name).name}")
+    return FileResponse(
+        tmp, media_type="application/zip", filename=f"{title}.zip",
+        background=BackgroundTask(lambda: os.unlink(tmp)),
+    )
+
+
+@app.post("/api/jobs/{job_id}/rerun")
+async def rerun_job(job_id: str) -> dict[str, Any]:
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job tidak ditemukan.")
+    payload = (job.config or {}).get("request")
+    if not payload and job.story:
+        payload = {"story": job.story,
+                   **{key: job.config.get(key) for key in
+                      ("language", "style", "aspect", "voice", "image_mode", "scenes")}}
+    if not payload:
+        raise HTTPException(400, "Render ini tidak menyimpan setelan untuk diulang.")
+    return _start_job(payload, mode="rerun")
+
+
+def _safe_title(job: Job) -> str:
+    raw = (job.story or {}).get("title", "") or job.id
+    cleaned = "".join(c for c in raw if c.isalnum() or c in " -_").strip()
+    return cleaned[:70] or job.id
+
+
 @app.get("/api/jobs/{job_id}/download")
 async def download(job_id: str) -> FileResponse:
     job = JOBS.get(job_id)
@@ -277,8 +330,7 @@ async def download(job_id: str) -> FileResponse:
     video = job.dir / "video.mp4"
     if not video.is_file():
         raise HTTPException(404, "Video belum tersedia.")
-    safe = "".join(c for c in (job.story or {}).get("title", "story") if c.isalnum() or c in " -_").strip()
-    return FileResponse(video, media_type="video/mp4", filename=f"{safe or job_id}.mp4")
+    return FileResponse(video, media_type="video/mp4", filename=f"{_safe_title(job)}.mp4")
 
 
 @app.exception_handler(HTTPException)
