@@ -93,11 +93,17 @@ async function loadOptions() {
 /* ------------------------------------------------------------------ sliders */
 function bindSliders() {
   const scenes = $("scenes"), words = $("words");
+  const fill = (input) => {
+    const pct = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty("--fill", `${pct}%`);
+  };
   const sync = () => {
     $("scenesValue").textContent = scenes.value;
     $("wordsValue").textContent = words.value;
     const minutes = (scenes.value * words.value) / 155 + 0.25;
     $("durationEstimate").textContent = `≈ ${minutes.toFixed(1)} menit video`;
+    fill(scenes);
+    fill(words);
   };
   scenes.addEventListener("input", sync);
   words.addEventListener("input", sync);
@@ -238,6 +244,7 @@ async function startRender(useStory) {
 }
 
 function showProgress() {
+  $("emptyState").classList.add("hidden");
   $("resultBlock").classList.add("hidden");
   $("progressBlock").classList.remove("hidden");
   $("progressFill").style.width = "0%";
@@ -303,6 +310,7 @@ function pollJob(jobId) {
 }
 
 async function showResult(job) {
+  $("progressBlock").classList.add("hidden");
   $("resultBlock").classList.remove("hidden");
   const stats = job.stats || {};
   $("statDuration").textContent = stats.duration ? `${(stats.duration / 60).toFixed(1)}m` : "–";
