@@ -26,7 +26,8 @@ export GEMINI_API_KEY=...            # https://aistudio.google.com/apikey
 ```
 
 `run.sh` menyiapkan `.venv` + dependensi dan memasang `ffmpeg` bila belum ada, jadi
-aman dijalankan di container yang baru dibangun.
+aman dijalankan di container yang baru dibangun. Kunci API bisa ditulis di file
+`.env` (lihat `.env.example`), misalnya `GEMINI_API_KEY=...`.
 
 Provider dipilih otomatis sesuai kunci yang tersedia:
 
