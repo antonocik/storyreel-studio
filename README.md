@@ -18,6 +18,9 @@ babak, membangkitkan suara narator, lalu merender MP4 lewat ffmpeg.
 | `metadata.json` | Judul, logline, tag, durasi, resolusi, daftar chapter |
 | `audio/music.mp3` | Musik latar yang dipakai di video |
 
+Tombol **Paket .zip** mengunduh semua berkas di atas sekaligus dalam satu arsip,
+dan tombol **↻** di riwayat render mengulang render dengan setelan yang sama.
+
 ## Cara menjalankan
 
 ```bash
@@ -93,6 +96,8 @@ babak untuk gambar Gemini.
 | `POST` | `/api/jobs` | Mulai render (dari premis, naskah tempelan, atau naskah tersunting) |
 | `GET` | `/api/jobs/{id}` | Status, progres, naskah, statistik |
 | `GET` | `/api/jobs/{id}/download` | Unduh MP4 |
+| `GET` | `/api/jobs/{id}/bundle` | Unduh semua berkas (MP4, SRT, thumbnail, deskripsi, metadata, musik) dalam satu `.zip` |
+| `POST` | `/api/jobs/{id}/rerun` | Render ulang memakai setelan job lama |
 | `DELETE` | `/api/jobs/{id}` | Hapus hasil render; kalau masih jalan, render dihentikan lalu dibersihkan |
 | `GET` | `/files/{id}/{berkas}` | Akses berkas hasil |
 
@@ -113,12 +118,20 @@ curl -X POST localhost:12000/api/jobs -H 'Content-Type: application/json' -d '{
 | --- | --- | --- |
 | `layanan penulis naskah sedang sibuk (HTTP 503)` | endpoint naskah gratis sedang down/penuh | aplikasi sudah mencoba ulang otomatis (6s→12s→24s→45s) lalu pindah model; kalau tetap gagal, tunggu ±1 menit atau pasang `GEMINI_API_KEY` |
 | `kuota penulis naskah penuh (HTTP 402)` | batas gratis 1 balasan/45 detik per IP | aplikasi menunggu sesuai petunjuk server lalu melanjutkan; naskah panjang akan terasa lambat |
-| `ffmpeg, ffprobe tidak ditemukan` | container di-rebuild | `./run.sh` (memasang otomatis) atau `apt-get install ffmpeg` |
+| `ffmpeg, ffprobe tidak ditemukan` | container di-rebuild | `./run.sh` (coba apt, lalu ffmpeg statis lewat pip) atau `apt-get install ffmpeg` |
 | halaman tidak terbuka / 503 dari browser | server belum jalan | jalankan `./run.sh`, cek `curl localhost:12000/api/health` |
 
 Naskah yang lebih pendek dari permintaan juga sering disebabkan batas 402 di atas:
 aplikasi memperpanjang babak yang terlalu pendek, dan sekarang menunggu lalu
 mengulang, bukan menyerah.
+
+## Tes
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q              # cepat: naskah, subtitle, API, seni prosedural
+RUN_E2E=1 .venv/bin/python -m pytest -q    # tambah satu render sungguhan (±30 detik)
+```
 
 ## Catatan penting
 

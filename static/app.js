@@ -191,6 +191,19 @@ const escapeHtml = (s = "") => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": 
 const escapeAttr = (s = "") => escapeHtml(String(s)).replace(/"/g, "&quot;");
 
 /* ------------------------------------------------------------------ render */
+async function rerunJob(jobId) {
+  try {
+    const { job_id } = await api(`/api/jobs/${jobId}/rerun`, { method: "POST" });
+    state.jobId = job_id;
+    toast("Render ulang dimulai.");
+    showProgress();
+    pollJob(job_id);
+    loadHistory();
+  } catch (err) {
+    toast(`Gagal mengulang render: ${err.message}`);
+  }
+}
+
 async function startRender(useStory) {
   const payload = {
     ...brief(),
@@ -301,6 +314,7 @@ async function showResult(job) {
   $("btnDownload").href = `/api/jobs/${job.id}/download`;
   $("btnSrt").href = `${base}/subtitles.srt`;
   $("btnThumb").href = `${base}/thumbnail.jpg`;
+  $("btnBundle").href = `/api/jobs/${job.id}/bundle`;
   $("thumbPreview").src = `${base}/thumbnail.jpg`;
   $("thumbPreview").classList.remove("hidden");
 
@@ -338,12 +352,18 @@ async function loadHistory() {
         <i class="dot"></i>
         <span>${escapeHtml(job.title || job.message || job.id)}</span>
         <em>${job.status === "done" ? `${Math.round((job.stats?.duration || 0) / 60)}m` : job.status}</em>
-      </button><button class="job-del" data-del="${job.id}" title="Hapus render">×</button></li>`).join("");
+      </button><button class="job-del" data-rerun="${job.id}" title="Render ulang dengan setelan ini">↻</button><button class="job-del" data-del="${job.id}" title="Hapus render">×</button></li>`).join("");
     $("jobList").onclick = (event) => {
       const del = event.target.closest("[data-del]");
       if (del) {
         event.stopPropagation();
         removeJob(del.dataset.del);
+        return;
+      }
+      const rerun = event.target.closest("[data-rerun]");
+      if (rerun) {
+        event.stopPropagation();
+        rerunJob(rerun.dataset.rerun);
         return;
       }
       const row = event.target.closest("[data-job]");

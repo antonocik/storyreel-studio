@@ -21,10 +21,23 @@ if ! .venv/bin/python -c "import fastapi, uvicorn, edge_tts, PIL, httpx" 2>/dev/
   .venv/bin/pip install --quiet -r requirements.txt
 fi
 
-if ! command -v ffmpeg >/dev/null 2>&1; then
+have_ffmpeg() {
+  command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1
+}
+
+if ! have_ffmpeg; then
   echo "· ffmpeg belum ada, mencoba memasang"
   if command -v apt-get >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-    sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+    sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg || true
+  fi
+fi
+
+if ! have_ffmpeg; then
+  echo "· memasang ffmpeg statis lewat pip"
+  .venv/bin/pip install --quiet static-ffmpeg || true
+  FFMPEG_DIR="$(.venv/bin/python -c 'import pathlib, shutil, static_ffmpeg; static_ffmpeg.add_paths(); print(pathlib.Path(shutil.which("ffmpeg")).parent)' 2>/dev/null || true)"
+  if [ -n "$FFMPEG_DIR" ]; then
+    export PATH="$FFMPEG_DIR:$PATH"
   else
     echo "! ffmpeg tidak ditemukan dan tidak bisa dipasang otomatis; render akan gagal" >&2
   fi

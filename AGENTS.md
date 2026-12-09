@@ -11,11 +11,21 @@ render with burned subtitles, ambient score, chapters, thumbnail, YouTube metada
 ## Run / test
 
 The runtime image is rebuilt between sessions: `pip install -r requirements.txt` and
-`apt-get install ffmpeg` may be needed again before `./run.sh` works.
+`apt-get install ffmpeg` may be needed again before `./run.sh` works. `run.sh` tries
+apt first and falls back to the `static-ffmpeg` wheel (ffmpeg + ffprobe) when apt is
+unavailable, so a reset container usually heals itself.
 
 ```bash
 pip install -r requirements.txt          # ffmpeg must be on PATH
 ./run.sh                                 # serves http://0.0.0.0:12000
+```
+
+Tests (pytest, real code paths, no mocks):
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q                 # fast: JSON salvage, subtitles, API, art
+RUN_E2E=1 .venv/bin/python -m pytest -q       # adds a 30 s real render with edge-tts
 ```
 
 Smoke test without the UI:
@@ -49,7 +59,8 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
 - `app/render.py` — Ken Burns stills, concat, single-pass subtitle burn + audio mix
   (sidechain ducking, loudnorm).
 - `app/pipeline.py` — the job pipeline and progress events.
-- `app/main.py` — FastAPI routes, in-memory job store, file serving.
+- `app/main.py` — FastAPI routes, in-memory job store, file serving, `.zip` bundle
+  and re-run endpoints.
 - `static/` — UI (no build step, no CDN dependency).
 
 ## Conventions
