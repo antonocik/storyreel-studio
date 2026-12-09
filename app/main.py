@@ -110,6 +110,7 @@ class RenderRequest(BaseModel):
     rate: str = "+0%"
     image_mode: str = "ai"
     burn_subtitles: bool = True
+    highlight_words: bool = False
     audience: str = "general audience, family friendly"
 
 

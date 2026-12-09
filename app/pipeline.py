@@ -365,7 +365,8 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
                               title_card={"start": 0.3, "end": TITLE_DURATION - 0.2,
                                           "title": story.title,
                                           "subtitle": story.logline or "Cerita orisinal"},
-                              width=width, height=height, kicker=kicker)
+                              width=width, height=height, kicker=kicker,
+                              highlight=bool(payload.get("highlight_words", False)))
     subtitles.build_srt(work / "subtitles.srt", cues)
     if not burn:
         (work / "subtitles.ass").unlink(missing_ok=True)

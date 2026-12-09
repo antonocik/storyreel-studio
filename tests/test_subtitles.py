@@ -64,3 +64,28 @@ def test_ass_portrait_uses_narrow_margins(tmp_path: Path):
     narration = next(line for line in body.splitlines() if line.startswith("Style: Narration"))
     fields = narration.split(",")
     assert fields[-4:-1] == [str(int(1080 * 0.06))] * 2 + [str(int(1920 * 0.15))]
+
+
+def test_cue_keeps_the_words_it_was_built_from():
+    cue = build_cues(words(("Halo", 0.0, 0.4), ("dunia.", 0.4, 0.9)))[0]
+    assert [w["text"] for w in cue["words"]] == ["Halo", "dunia."]
+
+
+def test_karaoke_writes_one_line_per_word(tmp_path: Path):
+    cues = build_cues(words(("Halo", 0.0, 0.4), ("dunia.", 0.4, 0.9)))
+    out = build_ass(tmp_path / "k.ass", cues=cues, chapters=[], title_card=None,
+                    width=1920, height=1080, highlight=True)
+    events = [ln for ln in out.read_text(encoding="utf-8").splitlines()
+              if ln.startswith("Dialogue:") and "Narration" in ln]
+    assert len(events) == 2
+    assert "{\\c&H78BEE6&}Halo{\\c&HFFFFFF&} dunia." in events[0]
+    assert "Halo {\\c&H78BEE6&}dunia.{\\c&HFFFFFF&}" in events[1]
+
+
+def test_karaoke_is_off_by_default(tmp_path: Path):
+    cues = build_cues(words(("Halo", 0.0, 0.4), ("dunia.", 0.4, 0.9)))
+    out = build_ass(tmp_path / "n.ass", cues=cues, chapters=[], title_card=None,
+                    width=1920, height=1080)
+    body = out.read_text(encoding="utf-8")
+    assert "78BEE6" not in body
+    assert body.count("Style: Narration") == 1

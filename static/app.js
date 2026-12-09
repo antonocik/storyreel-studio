@@ -213,6 +213,7 @@ async function startRender(useStory) {
     rate: $("rate").value,
     image_mode: $("imageMode").value,
     burn_subtitles: $("burnSubs").checked,
+    highlight_words: $("highlightWords").checked && $("burnSubs").checked,
     script_text: $("scriptText").value,
   };
   if (useStory) {
@@ -392,6 +393,9 @@ async function init() {
   $("btnRenderStory").onclick = () => startRender(true);
   $("btnRegen").onclick = generateScript;
   $("btnCancel").onclick = cancelJob;
+  $("burnSubs").onchange = () => {
+    $("highlightWords").disabled = !$("burnSubs").checked;
+  };
   $("btnAddScene").onclick = () => {
     syncStoryFromDom();
     const n = state.story.scenes.length + 1;
