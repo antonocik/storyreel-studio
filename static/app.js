@@ -15,7 +15,6 @@ const STYLE_SWATCH = {
   "modern-thriller": "linear-gradient(135deg,#0a1018,#183848,#c47a2c)",
   "fantasy": "linear-gradient(135deg,#0e0c16,#2c223e,#966c4a)",
   "watercolor": "linear-gradient(135deg,#f6eee2,#c4b096,#788476)",
-  "anime": "linear-gradient(135deg,#1a2636,#5684a0,#f8d698)",
 };
 
 function toast(message, ms = 3200) {
