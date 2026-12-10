@@ -75,14 +75,36 @@ class Story:
 
 # --------------------------------------------------------------------- LLM transport
 
+FREE_PROVIDERS = ("ollama", "gemini", "groq")
+
+
 def _provider() -> str:
     if settings.llm_provider != "auto":
         return settings.llm_provider
+    if ollama_available():
+        return "ollama"
     if settings.gemini_api_key:
         return "gemini"
-    if settings.openai_api_key:
-        return "openai"
-    return "pollinations"
+    if settings.groq_api_key:
+        return "groq"
+    return "ollama"
+
+
+_OLLAMA = {"checked": 0.0, "up": False}
+
+
+def ollama_available() -> bool:
+    """Probe the local server at most once every 30 s; it needs no key at all."""
+    now = time.time()
+    if now - _OLLAMA["checked"] < 30:
+        return bool(_OLLAMA["up"])
+    try:
+        with httpx.Client(timeout=1.0) as client:
+            _OLLAMA["up"] = client.get(f"{settings.ollama_base_url.rstrip('/')}/api/tags").status_code == 200
+    except Exception:  # noqa: BLE001 - a dead local port is the normal "not installed" case
+        _OLLAMA["up"] = False
+    _OLLAMA["checked"] = now
+    return bool(_OLLAMA["up"])
 
 
 _LAST_PROVIDER = {"name": ""}
@@ -111,14 +133,17 @@ def model_name() -> str:
     provider = _provider()
     if provider == "gemini":
         return settings.gemini_text_model
-    if provider == "openai":
-        return settings.llm_model if settings.llm_model != "openai-fast" else "gpt-4o-mini"
-    return settings.llm_model
+    if provider == "groq":
+        return settings.groq_model
+    if provider == "ollama":
+        return settings.ollama_model
+    return settings.llm_model or "gpt-4o-mini"
 
 
 BUSY_STATUSES = {429, 500, 502, 503, 504}
 
 _BUSY_HINTS = {
+    402: "kuota gratis penulis naskah terpakai",
     429: "kuota penulis naskah penuh",
     500: "layanan penulis naskah bermasalah",
     502: "layanan penulis naskah tidak merespons",
@@ -128,15 +153,16 @@ _BUSY_HINTS = {
 
 
 def _models(provider: str) -> list[str]:
-    """Models to try in order; the free endpoint occasionally drops a single model."""
+    """Models to try in order; a free tier occasionally drops a single model."""
     if provider == "gemini":
         return [settings.gemini_text_model]
+    if provider == "groq":
+        return [settings.groq_model]
+    if provider == "ollama":
+        return [settings.ollama_model]
     if provider == "openai":
-        return [settings.llm_model if settings.llm_model != "openai-fast" else "gpt-4o-mini"]
-    preferred = settings.pollinations_model.strip()
-    if not preferred and not settings.llm_model.startswith("gpt-"):
-        preferred = settings.llm_model
-    return list(dict.fromkeys(m for m in (preferred, "openai-fast", "openai") if m))
+        return [settings.llm_model or "gpt-4o-mini"]
+    return [settings.llm_model] if settings.llm_model else []
 
 
 def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
@@ -149,10 +175,12 @@ def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
     if provider == "openai":
         url = settings.openai_base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
-    else:
-        url = settings.llm_base_url
-        headers = ({"Authorization": f"Bearer {settings.pollinations_token}"}
-                   if settings.pollinations_token else {})
+    elif provider == "groq":
+        url = settings.groq_base_url.rstrip("/") + "/chat/completions"
+        headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
+    else:  # ollama exposes an OpenAI-compatible endpoint and wants no credentials
+        url = settings.ollama_base_url.rstrip("/") + "/v1/chat/completions"
+        headers = {}
     payload = {"model": model, "messages": messages,
                "temperature": temperature, "max_tokens": max_tokens}
     return url, headers, payload
@@ -175,8 +203,8 @@ def _busy_error(code: int | str, detail: str = "") -> ScriptError:
         "layanan penulis naskah tidak bisa dihubungi"
     message = (f"Penulis naskah gagal: {hint}"
                + (f" (HTTP {code})" if code else "")
-               + ". Coba lagi sebentar lagi, atau isi GEMINI_API_KEY / OPENAI_API_KEY "
-                 "agar naskah dibuat oleh provider yang lebih stabil.")
+               + ". Jalankan `ollama serve` (gratis, tanpa kunci) atau isi "
+                 "GEMINI_API_KEY / GROQ_API_KEY yang keduanya punya kuota gratis.")
     if detail:
         message += f" Detail: {detail[:160]}"
     return ScriptError(message)
@@ -213,7 +241,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                max_tokens: int = 4000, retries: int = 5) -> str:
     if provider == "offline":
         raise ScriptError("LLM offline: paste your own script instead of a brief.")
-    busy = BUSY_STATUSES | ({402} if provider == "pollinations" else set())
+    busy = BUSY_STATUSES
 
     last_code: int | str = ""
     last_detail = ""

@@ -42,14 +42,14 @@ curl -s localhost:12000/api/jobs/<id>
 (`gemini-2.5-flash-image`, ~10 s per image) and falls back to the procedural
 painter whenever the call fails.
 
-Set `GEMINI_API_KEY` to use Gemini for both script and images. Without a key the
-app still runs: scripts go through the free Pollinations chat endpoint and every
+Set `GEMINI_API_KEY` to use Gemini for both script and images. Without any key the
+app still runs: scripts go to a local Ollama (see the LLM routing section) and every
 frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
 
 ## Layout
 
 - `app/config.py` — voices, styles, aspect presets, env-driven `Settings`.
-- `app/llm.py` — Gemini/Pollinations/OpenAI chat transport, story outline +
+- `app/llm.py` — Ollama/Gemini/Groq chat transport, story outline +
   batched narration, JSON salvage, manual-script parsing, description builder.
 - `app/images.py` — Gemini/OpenAI image fetch with rate gate, procedural
   fallback painter, cover-crop helper.
@@ -134,13 +134,21 @@ PAT supplied at run time (`git -c credential.helper=…`); never store it in
 
 ## Naskah (LLM) routing
 
-`app/llm.py` walks `provider_chain()`: the configured provider first, then
-`LLM_FALLBACK` (set to `pollinations` in `.env`). A 401/403 or a quota body
-(`insufficient_quota`, `credit_balance_exhausted`, …) is treated as permanent, so
-the chain moves on immediately instead of burning the five retries. `active_provider()`
-reports who actually answered and the topbar badge shows that, not the configured
-value. OpenAI has no credits on this account yet, so every run currently falls back.
+Everything is free: no Pollinations, no paid key required. `app/llm.py` resolves
+`LLM_PROVIDER=auto` to the first usable free backend — `ollama_available()` probes
+`GET {OLLAMA_BASE_URL}/api/tags` (cached 30 s, 1 s timeout), then `GEMINI_API_KEY`,
+then `GROQ_API_KEY`, and finally falls back to `ollama` so the error message tells
+the user to start it. `provider_chain()` appends `LLM_FALLBACK` when set. A 401/403
+or a quota body is permanent and moves to the next provider immediately; 429/5xx are
+retried with backoff. `active_provider()` reports who actually answered, and the
+topbar badge shows that value.
 
+Ollama is spoken to over its OpenAI-compatible `/v1/chat/completions` with no
+Authorization header; Gemini keeps its native `generateContent` shape.
+
+`app/config.py` calls `load_dotenv(ROOT/".env", override=True)`: the repo `.env`
+wins over exported shell variables, because a stale `LLM_PROVIDER` in the
+environment used to silently switch the app back to a paid model.
 
 ## Web Edition (GitHub Pages)
 
@@ -153,14 +161,15 @@ Web Speech narration synced through `onboundary`, a WebAudio pad, and a
 MediaRecorder `.webm` export (music + subtitles only, since browser TTS audio
 cannot be captured).
 
-OpenAI from the browser: the key lives in `localStorage` (only with the "ingat"
-checkbox) and goes straight to `api.openai.com`; CORS is allowed for any origin,
-including `authorization` in preflight. `GET /v1/models` returns
-`access-control-allow-origin` even on 401, so the page checks the key there first —
-`POST /v1/chat/completions` sends no CORS header on 401, which would otherwise look
-like a network failure. Quota exhaustion arrives as 429 `credit_balance_exhausted`
-with CORS intact. Without a usable key the page offers the local sample story
-instead of falling back to another provider.
+Story text comes from one of three free backends chosen in the panel:
+Gemini (`generateContent` with `responseMimeType: json_object`, key in
+`x-goog-api-key`), Groq (OpenAI-compatible), or a local Ollama
+(`http://127.0.0.1:11434/v1`, no key — needs `OLLAMA_ORIGINS=*` so the page's origin
+is allowed). All three answer CORS preflights, so the request goes straight from the
+browser. Keys live in `localStorage` only with the "ingat" checkbox. Backgrounds are
+procedural canvas art by default; "Gambar AI · Gemini" reuses the same key through
+`gemini-2.5-flash-image` and falls back per scene. Without a usable key the page
+offers the local sample story.
 
 Pages config: source `main` → `/docs`, legacy build, `docs/.nojekyll` present.
 Changing the source path needs `POST /repos/{owner}/{repo}/pages/builds` to make
