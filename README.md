@@ -52,19 +52,31 @@ export GEMINI_API_KEY=...            # https://aistudio.google.com/apikey
 aman dijalankan di container yang baru dibangun. Kunci API bisa ditulis di file
 `.env` (lihat `.env.example`), misalnya `GEMINI_API_KEY=...`.
 
-Provider dipilih otomatis sesuai kunci yang tersedia:
+Provider dipilih otomatis dan semuanya gratis:
 
-- **Naskah** — OpenAI `gpt-4o-mini` bila `OPENAI_API_KEY` ada, Gemini
-  `gemini-2.5-flash` bila hanya `GEMINI_API_KEY` yang ada; tanpa kunci memakai
-  endpoint chat gratis `openai-fast` lewat Pollinations. Isi `LLM_FALLBACK`
-  (mis. `pollinations`) agar naskah tetap jalan saat kuota OpenAI habis atau
-  kuncinya ditolak — percobaan pertama yang gagal permanen langsung dialihkan,
-  tanpa menunggu retry.
+- **Naskah** — Ollama lokal bila sedang jalan (tanpa kunci), lalu Gemini
+  `gemini-2.5-flash` bila `GEMINI_API_KEY` ada, lalu Groq bila `GROQ_API_KEY` ada.
+  Isi `LLM_FALLBACK` (mis. `gemini`) agar naskah tetap jalan saat provider utama
+  menolak permanen — kegagalan permanen langsung dialihkan tanpa menunggu retry.
 - **Gambar** — Gemini `gemini-2.5-flash-image`, satu gambar per babak dengan rasio
   mengikuti format video; kalau kuota habis atau gambar ditolak, otomatis jatuh ke
   "latar sinematik instan" yang digambar lokal dengan Pillow.
 - **Suara** — `edge-tts` (gratis, puluhan bahasa, termasuk id-ID Ardi & Gadis).
 - **Render** — ffmpeg lokal.
+
+## Penulis naskah: semua gratis
+
+Tidak ada langganan dan tidak ada Pollinations. Urutan `LLM_PROVIDER=auto`:
+
+1. **Ollama lokal** — tanpa kunci sama sekali. Pasang dari ollama.com, jalankan
+   `ollama serve`, lalu `ollama pull llama3.2`. Model 3B jalan di CPU (±3 menit
+   untuk 3 babak pendek); `qwen2.5:7b` atau `llama3.1:8b` lebih rapi kalau RAM cukup.
+2. **Gemini** (`GEMINI_API_KEY`, kuota gratis tanpa kartu kredit dari
+   aistudio.google.com/apikey) — paling cepat untuk naskah panjang.
+3. **Groq** (`GROQ_API_KEY`, kuota gratis dari console.groq.com/keys).
+
+`.env` dibaca dengan `override=True`, jadi nilai di file itu selalu menang atas
+variabel yang kebetulan masih diekspor di shell.
 
 ## Alur produksi
 
@@ -97,19 +109,19 @@ babak untuk gambar Gemini.
 
 | Variabel | Default | Fungsi |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | – | Kunci Google AI Studio; mengaktifkan Gemini untuk naskah + gambar |
-| `GEMINI_TEXT_MODEL` | `gemini-2.5-flash` | Model penulis naskah |
+| `LLM_PROVIDER` | `auto` | `auto`, `ollama`, `gemini`, `groq`, `openai`, `offline` |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Server Ollama lokal (tanpa kunci) |
+| `OLLAMA_MODEL` | `llama3.2` | Model Ollama untuk naskah |
+| `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
+| `GEMINI_API_KEY` | – | Kunci Google AI Studio (kuota gratis); juga mengaktifkan gambar AI |
+| `GEMINI_TEXT_MODEL` | `gemini-2.5-flash` | Model penulis naskah Gemini |
 | `GEMINI_IMAGE_MODEL` | `gemini-2.5-flash-image` | Model gambar per babak |
-| `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung (mis. Gemini 3 Pro Image) |
-| `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati, lebih cepat & hemat |
-| `LLM_PROVIDER` | `auto` | `gemini`, `pollinations`, `openai`, `offline` |
-| `LLM_MODEL` | `openai-fast` | Model chat untuk jalur OpenAI/Gemini (`gpt-4o-mini` dipakai bila masih `openai-fast`) |
-| `LLM_FALLBACK` | – | Provider cadangan bila provider utama menolak permanen (mis. `pollinations`) |
-| `POLLINATIONS_MODEL` | – | Model untuk jalur Pollinations; default `openai-fast` |
-| `LLM_API_KEY` / `LLM_BASE_URL` | – | Endpoint chat OpenAI-compatible lain |
+| `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung |
+| `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati |
+| `LLM_FALLBACK` | – | Provider cadangan bila provider utama menolak permanen |
 | `IMAGE_PROVIDER` | `auto` | `gemini`, `openai`, `procedural` |
-| `POLLINATIONS_TOKEN` | – | Opsional, untuk jalur naskah cadangan |
-| `OPENAI_API_KEY` | – | Naskah `gpt-4o-mini` + gambar `gpt-image-*` |
+| `OPENAI_API_KEY` | – | Opsional, berbayar: naskah + gambar `gpt-image-*` |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Endpoint OpenAI-compatible |
 | `IMAGE_MODEL` | `gpt-image-1` | Model gambar OpenAI (`gpt-image-2` untuk akun baru) |
 | `IMAGE_MIN_INTERVAL` | `7` | Jeda antar permintaan gambar (detik) |

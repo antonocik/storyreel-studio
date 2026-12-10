@@ -5,7 +5,13 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parent.parent
+
+# The repo .env wins over exported shell variables: a stale LLM_PROVIDER left in the
+# environment must not quietly send scripts back to a paid model.
+load_dotenv(ROOT / ".env", override=True)
 DATA_DIR = Path(os.getenv("STORYREEL_DATA", ROOT / "data"))
 JOBS_DIR = DATA_DIR / "jobs"
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
@@ -96,12 +102,16 @@ ASPECTS = {
 class Settings:
     """Runtime settings, all overridable with environment variables."""
 
+    # Free by default: a local Ollama needs no key, Gemini/Groq free tiers need a
+    # key. Set LLM_PROVIDER=openai only if you want to pay for a model.
     llm_provider: str = os.getenv("LLM_PROVIDER", "auto")
-    llm_model: str = os.getenv("LLM_MODEL", "openai-fast")
-    llm_base_url: str = os.getenv("LLM_BASE_URL", "https://text.pollinations.ai/openai")
-    llm_api_key: str = os.getenv("LLM_API_KEY", "")
+    llm_model: str = os.getenv("LLM_MODEL", "")
     llm_fallback: str = os.getenv("LLM_FALLBACK", "")
-    pollinations_model: str = os.getenv("POLLINATIONS_MODEL", "")
+    groq_api_key: str = os.getenv("GROQ_API_KEY", "")
+    groq_base_url: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+    groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.2")
     image_provider: str = os.getenv("IMAGE_PROVIDER", "auto")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
     gemini_base_url: str = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
@@ -109,7 +119,6 @@ class Settings:
     gemini_image_model: str = os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
     gemini_image_size: str = os.getenv("GEMINI_IMAGE_SIZE", "")
     gemini_thinking_budget: int = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
-    pollinations_token: str = os.getenv("POLLINATIONS_TOKEN", "")
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
     openai_base_url: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
     image_model: str = os.getenv("IMAGE_MODEL", "gpt-image-1")

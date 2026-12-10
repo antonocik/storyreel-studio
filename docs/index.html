@@ -154,6 +154,7 @@
     color: var(--ink-dim); cursor: pointer;
   }
   .check input { accent-color: var(--accent); width: 15px; height: 15px; flex: none; }
+  [hidden] { display: none !important; }
   .field-note { font-size: 11.5px; color: var(--ink-faint); margin: 9px 0 0; line-height: 1.5; }
 
   .stage-wrap {
@@ -291,61 +292,43 @@
     </div>
 
     <details class="llm" open>
-      <summary>Latar · AI video</summary>
+      <summary>Latar · gambar</summary>
       <div class="llm-body">
-        <div class="row">
-          <label class="field">
-            <span>Sumber latar</span>
-            <select id="mediaMode">
-              <option value="video" selected>Video AI (Pollinations)</option>
-              <option value="image">Gambar AI + gerak</option>
-              <option value="procedural">Prosedural (tanpa AI)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Model video</span>
-            <select id="videoModel">
-              <option value="alibaba/wan-2.2-fast" selected>Wan 2.2 fast · 5s</option>
-              <option value="alibaba/wan-3.0">Wan 3.0 · 720p</option>
-              <option value="bytedance/seedance-2.5-flash">Seedance 2.5 flash</option>
-              <option value="google/veo-3.1-fast">Veo 3.1 fast</option>
-            </select>
-          </label>
-        </div>
         <label class="field">
-          <span>Pollinations API key</span>
-          <input type="password" id="mediaKey" placeholder="sk_…" autocomplete="off" spellcheck="false">
+          <span>Sumber latar</span>
+          <select id="mediaMode">
+            <option value="procedural" selected>Prosedural (gratis, tanpa kunci)</option>
+            <option value="gemini">Gambar AI · Gemini (pakai kunci gratis di atas)</option>
+          </select>
         </label>
-        <label class="check"><input type="checkbox" id="rememberMedia"> <span>Ingat kunci di browser ini</span></label>
-        <p class="field-note">Video AI butuh kunci Pollinations (gratis di enter.pollinations.ai). Tanpa kunci, latar jatuh ke gambar AI (dibatasi 1 gambar / 45 detik), lalu ke latar prosedural.</p>
+        <p class="field-note">Prosedural menggambar sendiri di canvas: selalu jalan, tanpa jaringan. Gambar AI memakai kunci Gemini yang sama dengan penulis naskah; bila kuota habis, babak itu kembali ke latar prosedural.</p>
         <button class="ghost" id="prepMedia" type="button" style="margin-top:10px">Siapkan latar sekarang</button>
       </div>
     </details>
 
     <details class="llm" open>
-      <summary>Penulis naskah · OpenAI</summary>
+      <summary>Penulis naskah · AI gratis</summary>
       <div class="llm-body">
-        <label class="field">
-          <span>OpenAI API key</span>
-          <input type="password" id="apiKey" placeholder="sk-proj-…" autocomplete="off" spellcheck="false">
-        </label>
         <div class="row">
           <label class="field">
-            <span>Model</span>
-            <select id="model">
-              <option value="gpt-4o-mini" selected>gpt-4o-mini</option>
-              <option value="gpt-4.1-mini">gpt-4.1-mini</option>
-              <option value="gpt-4o">gpt-4o</option>
-              <option value="gpt-4.1">gpt-4.1</option>
+            <span>Penyedia gratis</span>
+            <select id="llmProvider">
+              <option value="gemini" selected>Gemini · kuota gratis Google</option>
+              <option value="groq">Groq · kuota gratis</option>
+              <option value="ollama">Ollama lokal · tanpa kunci</option>
             </select>
           </label>
-          <label class="field">
-            <span>Base URL</span>
-            <input type="text" id="baseUrl" value="https://api.openai.com/v1" spellcheck="false">
+          <label class="field" id="modelField">
+            <span>Model</span>
+            <input type="text" id="model" value="gemini-2.5-flash" spellcheck="false">
           </label>
         </div>
+        <label class="field" id="keyField">
+          <span>API key gratis</span>
+          <input type="password" id="apiKey" placeholder="kunci dari aistudio.google.com/apikey" autocomplete="off" spellcheck="false">
+        </label>
         <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci di browser ini</span></label>
-        <p class="field-note">Kunci dikirim langsung dari browser ke api.openai.com, tidak lewat server mana pun. Halaman ini publik — jangan menaruh kunci di dalam kode.</p>
+        <p class="field-note" id="providerNote">Gemini punya kuota gratis tanpa kartu kredit (aistudio.google.com/apikey). Kunci dikirim langsung dari browser ke Google, tidak lewat server mana pun. Ollama lokal tidak butuh kunci sama sekali, cukup <code>ollama serve</code>.</p>
         <button class="ghost" id="testKey" type="button" style="margin-top:10px">Tes kunci</button>
       </div>
     </details>
@@ -355,7 +338,7 @@
       <button class="ghost" id="demo">Isi contoh</button>
       <button class="ghost" id="offline" hidden>Pakai cerita contoh</button>
     </div>
-    <p class="hint" id="status">Naskah dibuat lewat OpenAI Chat Completions memakai kunci API Anda sendiri.</p>
+    <p class="hint" id="status">Naskah dibuat oleh AI gratis: Gemini, Groq, atau Ollama lokal.</p>
   </section>
 
   <section class="panel">
@@ -398,7 +381,7 @@
   </section>
 
   <footer>
-    <p><b>Web Edition</b> menjalankan seluruh pipeline di browser: naskah dari OpenAI, latar sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke dibakar ke gambar, dan rekaman memakai MediaRecorder.</p>
+    <p><b>Web Edition</b> menjalankan seluruh pipeline di browser: naskah dari AI gratis (Gemini/Groq/Ollama), latar sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke dibakar ke gambar, dan rekaman memakai MediaRecorder.</p>
     <p>Butuh MP4 dengan narasi <code>edge-tts</code>, gambar AI, thumbnail, dan deskripsi YouTube? Jalankan aplikasi penuhnya: <a href="https://github.com/antonocik/storyreel-studio#cara-menjalankan" target="_blank" rel="noopener">instruksi di README</a>.</p>
   </footer>
 </main>
@@ -694,9 +677,7 @@
     const progress = Math.min(1, t / Math.max(1, state.sceneDur));
     ctx.clearRect(0, 0, W, H);
 
-    if (scene.video && scene.video.readyState >= 2) {
-      drawCover(scene.video, 1.02 + 0.03 * progress);
-    } else if (scene.image) {
+    if (scene.image) {
       drawCover(scene.image, 1.05 + 0.07 * progress);
     } else {
       const art = renderArt(state.story.seed, pal, state.idx);
@@ -725,121 +706,53 @@
     watercolor: "watercolor storybook illustration, soft pastel",
   };
 
-  const mediaKey = () => $("#mediaKey").value.trim();
-
-  function saveMediaKey() {
-    try {
-      if ($("#rememberMedia").checked && mediaKey()) localStorage.setItem("srs.pollinations", mediaKey());
-      else localStorage.removeItem("srs.pollinations");
-    } catch (err) { /* storage can be blocked */ }
-  }
-
   function visualPrompt(scene) {
     const style = MEDIA_STYLE[$("#style").value] || MEDIA_STYLE.period;
     const base = scene.visual || scene.narration.split(/(?<=\.)\s/)[0].slice(0, 180);
-    return `${base}, ${style}, cinematic, 35mm film, no text, no watermark`;
+    return `Cinematic still, ${base}, ${style}, 35mm film, no text, no watermark`;
   }
 
-  const mediaSeed = (scene) => hash(scene.narration) % 99991;
-
-  function mediaError(status) {
-    if (status === 401) return "Kunci Pollinations tidak valid (401).";
-    if (status === 402) return "Kuota gambar gratis Pollinations habis (402), tunggu sebentar.";
-    if (status === 429) return "Kena rate limit Pollinations (429).";
-    if (status === 503) return "Server Pollinations penuh (503), coba lagi.";
-    return `Pollinations membalas ${status}`;
-  }
-
-  async function fetchMedia(url, expect, attempts = 3) {
-    const key = mediaKey();
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-      const res = await fetch(url, key ? { headers: { Authorization: `Bearer ${key}` } } : {});
-      if (res.ok) {
-        const blob = await res.blob();
-        if (expect === "video" && !blob.type.startsWith("video")) throw new Error("jawaban bukan video");
-        if (expect === "image" && !blob.type.startsWith("image")) throw new Error("jawaban bukan gambar");
-        return blob;
-      }
-      const retryable = res.status === 402 || res.status === 429 || res.status === 503;
-      if (!retryable || attempt === attempts) throw new Error(mediaError(res.status));
-      const wait = res.status === 402 ? 45000 : 20000;
-      $("#status").textContent = `Pollinations sibuk (${res.status}), menunggu ${Math.round(wait / 1000)} detik lalu coba lagi…`;
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-    throw new Error("Pollinations tidak menjawab");
-  }
-
-  async function makeVideo(scene) {
-    const params = new URLSearchParams({
-      model: $("#videoModel").value,
-      duration: "5",
-      width: "1280",
-      height: "720",
-      seed: String(mediaSeed(scene)),
-      nologo: "true",
+  async function geminiImage(scene) {
+    const key = aiKey();
+    if (!key) throw new Error("Isi kunci Gemini dulu untuk latar AI.");
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: visualPrompt(scene) }] }] }),
     });
-    const blob = await fetchMedia(`https://gen.pollinations.ai/video/${encodeURIComponent(visualPrompt(scene))}?${params}`, "video");
-    const el = document.createElement("video");
-    el.muted = true;
-    el.loop = true;
-    el.playsInline = true;
-    el.src = URL.createObjectURL(blob);
-    await new Promise((resolve, reject) => {
-      el.onloadeddata = resolve;
-      el.onerror = () => reject(new Error("klip tidak bisa dibaca"));
-    });
-    el.play().catch(() => {});
-    return el;
-  }
-
-  async function makeImage(scene) {
-    const params = new URLSearchParams({
-      width: "1280",
-      height: "720",
-      nologo: "true",
-      seed: String(mediaSeed(scene)),
-    });
-    const blob = await fetchMedia(`https://image.pollinations.ai/prompt/${encodeURIComponent(visualPrompt(scene))}?${params}`, "image");
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(describeError(res.status, payload));
+    const part = (payload?.candidates?.[0]?.content?.parts || []).find((item) => item.inlineData?.data);
+    if (!part) throw new Error("Gemini tidak mengembalikan gambar.");
     const img = new Image();
-    img.src = URL.createObjectURL(blob);
+    img.src = `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
     await img.decode();
     return img;
   }
 
   async function prepareMedia(token) {
-    const mode = $("#mediaMode").value;
-    if (mode === "procedural" || !state.scenes.length) return;
-    const useVideo = mode === "video" && Boolean(mediaKey());
-    if (mode === "video" && !useVideo) toast("Video AI butuh kunci Pollinations — latar memakai gambar AI.");
-
+    if ($("#mediaMode").value !== "gemini" || !state.scenes.length) return;
+    if (!aiKey()) { toast("Latar AI butuh kunci Gemini; memakai latar prosedural."); return; }
     for (let i = 0; i < state.scenes.length; i++) {
       if (token !== state.token) return;
       const scene = state.scenes[i];
-      if (scene.video || scene.image) continue;
-      const label = `${i + 1}/${state.scenes.length}`;
-      if (useVideo) {
-        $("#status").textContent = `Membuat video latar ${label}… (30-90 detik per babak)`;
-        try {
-          scene.video = await makeVideo(scene);
-          continue;
-        } catch (err) {
-          console.warn(`video latar ${i} gagal:`, err);
-        }
-      }
-      $("#status").textContent = `Membuat gambar latar ${label}…`;
+      if (scene.image) continue;
+      $("#status").textContent = `Menggambar latar ${i + 1}/${state.scenes.length}…`;
       try {
-        scene.image = await makeImage(scene);
+        scene.image = await geminiImage(scene);
       } catch (err) {
-        console.warn(`gambar latar ${i} gagal:`, err);
-        scene.mediaFailed = err.message;
+        console.warn(`latar ${i} gagal:`, err);
+        $("#status").textContent = `Latar ${i + 1} gagal (${err.message}), memakai prosedural.`;
+        return;
       }
     }
     if (token === state.token) $("#status").textContent = "Latar AI siap.";
   }
 
   function drawCover(src, zoom) {
-    const sw = src.videoWidth || src.naturalWidth || W;
-    const sh = src.videoHeight || src.naturalHeight || H;
+    const sw = src.naturalWidth || src.width || W;
+    const sh = src.naturalHeight || src.height || H;
     const scale = Math.max(W / sw, H / sh) * zoom;
     const dw = sw * scale, dh = sh * scale;
     ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
@@ -1060,41 +973,139 @@ Return ONLY this JSON and nothing else:
 
   const SYSTEM_PROMPT = "You are a screenwriter for a story-recap YouTube channel. You answer with one JSON object and nothing else.";
 
-  const readKey = () => $("#apiKey").value.trim();
+  const PROVIDERS = {
+    gemini: {
+      label: "Gemini",
+      model: "gemini-2.5-flash",
+      needsKey: true,
+      placeholder: "kunci dari aistudio.google.com/apikey",
+      note: "Gemini memberi kuota gratis tanpa kartu kredit (aistudio.google.com/apikey). Kunci dikirim langsung dari browser ke Google, tidak lewat server mana pun.",
+    },
+    groq: {
+      label: "Groq",
+      model: "llama-3.3-70b-versatile",
+      needsKey: true,
+      placeholder: "kunci dari console.groq.com/keys",
+      note: "Groq memberi kuota gratis (console.groq.com/keys) dan menjawab sangat cepat. Kunci dikirim langsung dari browser ke Groq.",
+    },
+    ollama: {
+      label: "Ollama",
+      model: "llama3.2",
+      needsKey: false,
+      placeholder: "",
+      note: "Ollama berjalan di komputer Anda tanpa kunci dan tanpa biaya: pasang dari ollama.com, jalankan `ollama serve`, lalu `ollama pull llama3.2`. Izinkan halaman ini dengan OLLAMA_ORIGINS=*.",
+    },
+  };
+
+  const aiProvider = () => $("#llmProvider").value;
+  const aiConfig = () => PROVIDERS[aiProvider()] || PROVIDERS.gemini;
+  const aiKey = () => $("#apiKey").value.trim();
+  const aiModel = () => $("#model").value.trim() || aiConfig().model;
+
+  function syncProviderFields() {
+    const cfg = aiConfig();
+    $("#keyField").hidden = !cfg.needsKey;
+    $("#testKey").hidden = !cfg.needsKey;
+    $("#providerNote").textContent = cfg.note;
+    $("#apiKey").placeholder = cfg.placeholder;
+    if (!aiModel() || Object.values(PROVIDERS).some((item) => item.model === aiModel())) {
+      $("#model").value = cfg.model;
+    }
+    refreshLlmBadge();
+  }
 
   function saveKey() {
     try {
-      if ($("#remember").checked && readKey()) {
-        localStorage.setItem("srs.openai", JSON.stringify({
-          key: readKey(),
-          model: $("#model").value,
-          base: $("#baseUrl").value.trim(),
-        }));
-      } else {
-        localStorage.removeItem("srs.openai");
-      }
+      const key = aiKey();
+      if ($("#remember").checked && key) localStorage.setItem("srs.ai", JSON.stringify({ key, provider: aiProvider() }));
+      else localStorage.removeItem("srs.ai");
     } catch (err) { /* storage can be blocked */ }
   }
 
   function refreshLlmBadge() {
-    const model = $("#model").value;
-    $("#llmBadge").textContent = readKey() ? `openai · ${model}` : "openai · kunci kosong";
-    $("#llmBadge").title = readKey()
-      ? `Chat Completions · ${model}`
-      : "Isi API key OpenAI untuk menulis naskah";
+    const cfg = aiConfig();
+    $("#llmBadge").textContent = `${cfg.label.toLowerCase()} · ${aiModel()}`;
+    $("#llmBadge").title = cfg.needsKey && !aiKey() ? "Isi kunci gratis untuk mulai menulis" : cfg.note;
   }
 
   function describeError(status, payload) {
-    const code = `${payload?.error?.code || ""} ${payload?.error?.type || ""}`.toLowerCase();
-    if (status === 401) return "Kunci API ditolak (401). Periksa kuncinya di platform.openai.com/api-keys.";
-    if (status === 429 && /credit|quota|billing/.test(code)) {
-      return "Kredit OpenAI habis (429). Tambah saldo di platform.openai.com/settings/organization/billing.";
+    const message = String(payload?.error?.message || payload?.message || "");
+    if (status === 401 || status === 403) return "Kunci ditolak. Periksa kunci gratisnya (401/403).";
+    if (status === 429) return "Kuota gratis sedang terpakai (429). Tunggu sebentar lalu coba lagi.";
+    if (status === 404) return "Model itu tidak tersedia. Ganti nama model di panel AI gratis.";
+    if (status >= 500) return `Server AI gratis sedang sibuk (${status}). Coba lagi sebentar.`;
+    return message ? `AI gratis menolak permintaan (${status}): ${message.slice(0, 140)}` : `AI gratis membalas ${status}`;
+  }
+
+  const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+  const OLLAMA_BASE = "http://127.0.0.1:11434";
+
+  async function askGemini(system, prompt) {
+    const res = await fetch(`${GEMINI_BASE}/models/${encodeURIComponent(aiModel())}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey() },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.9, responseMimeType: "application/json" },
+      }),
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(describeError(res.status, payload));
+    const parts = payload?.candidates?.[0]?.content?.parts || [];
+    return parts.map((part) => part.text || "").join("");
+  }
+
+  async function askOpenAICompatible(base, key, system, prompt) {
+    const res = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: key ? { "Content-Type": "application/json", Authorization: `Bearer ${key}` }
+                   : { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: aiModel(),
+        temperature: 0.9,
+        response_format: { type: "json_object" },
+        messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+      }),
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(describeError(res.status, payload));
+    return payload?.choices?.[0]?.message?.content || "";
+  }
+
+  async function askModel(system, prompt) {
+    const provider = aiProvider();
+    if (provider === "gemini") return askGemini(system, prompt);
+    if (provider === "groq") return askOpenAICompatible("https://api.groq.com/openai/v1", aiKey(), system, prompt);
+    return askOpenAICompatible(`${OLLAMA_BASE}/v1`, "", system, prompt);
+  }
+
+  async function checkKey() {
+    const provider = aiProvider();
+    try {
+      if (provider === "ollama") {
+        const res = await fetch(`${OLLAMA_BASE}/api/tags`);
+        if (!res.ok) return { ok: false, message: `Ollama membalas ${res.status}.` };
+        const payload = await res.json();
+        const names = (payload?.models || []).map((item) => item.name);
+        if (names.length && !names.some((name) => name.startsWith(aiModel()))) {
+          return { ok: false, message: `Model ${aiModel()} belum diunduh. Jalankan: ollama pull ${aiModel()}` };
+        }
+        return { ok: true, message: `Ollama siap (${names.length} model).` };
+      }
+      if (!aiKey()) return { ok: false, message: "Isi kunci gratis dulu." };
+      const url = provider === "gemini" ? `${GEMINI_BASE}/models` : "https://api.groq.com/openai/v1/models";
+      const headers = provider === "gemini" ? { "x-goog-api-key": aiKey() } : { Authorization: `Bearer ${aiKey()}` };
+      const res = await fetch(url, { headers });
+      if (res.ok) return { ok: true, message: "Kunci gratis valid." };
+      const payload = await res.json().catch(() => null);
+      return { ok: false, message: describeError(res.status, payload) };
+    } catch (err) {
+      console.warn("provider check failed:", err);
+      return { ok: false, message: provider === "ollama"
+        ? "Ollama tidak menjawab di 127.0.0.1:11434. Jalankan `ollama serve` (dan OLLAMA_ORIGINS=*)."
+        : "Tidak bisa menghubungi penyedia AI (jaringan atau CORS)." };
     }
-    if (status === 429) return "Kena rate limit OpenAI (429). Tunggu sebentar lalu coba lagi.";
-    if (status === 404) return "Model tidak tersedia untuk kunci ini (404). Pilih model lain.";
-    if (status === 400) return `Permintaan ditolak (400): ${payload?.error?.message || "format tidak valid"}`;
-    const detail = payload?.error?.message ? `: ${payload.error.message}` : "";
-    return `OpenAI membalas ${status}${detail}`;
   }
 
   function applyStory(story, premise, count, source) {
@@ -1121,25 +1132,9 @@ Return ONLY this JSON and nothing else:
     $("#status").textContent = `Siap: ${state.scenes.length} babak, ${words(state.scenes.map((scene) => scene.narration).join(" ")).length} kata.`;
   }
 
-  const apiBase = () => ($("#baseUrl").value.trim() || "https://api.openai.com/v1").replace(/\/+$/, "");
-
-  async function checkKey() {
-    const key = readKey();
-    if (!key) return { ok: false, message: "Isi OpenAI API key dulu." };
-    try {
-      const res = await fetch(`${apiBase()}/models`, { headers: { Authorization: `Bearer ${key}` } });
-      if (res.ok) return { ok: true };
-      const payload = await res.json().catch(() => null);
-      return { ok: false, message: describeError(res.status, payload) };
-    } catch (err) {
-      console.warn("key check failed:", err);
-      return { ok: false, message: "Tidak bisa menghubungi api.openai.com (jaringan atau CORS)." };
-    }
-  }
-
   function failGeneration(message) {
     $("#status").textContent = message;
-    $("#llmBadge").textContent = "openai · gagal";
+    $("#llmBadge").textContent = `${aiConfig().label.toLowerCase()} · gagal`;
     $("#offline").hidden = false;
     toast(message);
   }
@@ -1147,12 +1142,12 @@ Return ONLY this JSON and nothing else:
   async function generateStory() {
     const premise = $("#premise").value.trim();
     if (!premise) { toast("Isi premis cerita dulu."); $("#premise").focus(); return; }
-    if (!readKey()) { toast("Isi OpenAI API key dulu."); $("#apiKey").focus(); return; }
+    const cfg = aiConfig();
+    if (cfg.needsKey && !aiKey()) { toast(`Isi kunci ${cfg.label} gratis dulu.`); $("#apiKey").focus(); return; }
 
     const count = Number($("#scenes").value);
     const perScene = Number($("#words").value);
     const lang = $("#language").value;
-    const model = $("#model").value;
     const button = $("#generate");
     button.disabled = true;
     button.textContent = "Menulis…";
@@ -1160,32 +1155,13 @@ Return ONLY this JSON and nothing else:
     saveKey();
 
     try {
-      $("#status").textContent = "Memeriksa kunci API…";
-      const check = await checkKey();
-      if (!check.ok) { failGeneration(check.message); return; }
-
-      $("#status").textContent = `Menghubungi ${model}…`;
-      const res = await fetch(`${apiBase()}/chat/completions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${readKey()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model,
-          temperature: 0.9,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: promptFor(premise, count, perScene, lang) },
-          ],
-        }),
-      });
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(describeError(res.status, payload));
-      const content = payload?.choices?.[0]?.message?.content || "";
-      applyStory(extractJson(content), premise, count, `openai · ${model}`);
+      $("#status").textContent = `Menulis dengan ${cfg.label} (${aiModel()})…`;
+      const content = await askModel(SYSTEM_PROMPT, promptFor(premise, count, perScene, lang));
+      applyStory(extractJson(content), premise, count, `${cfg.label.toLowerCase()} · ${aiModel()}`);
     } catch (err) {
       console.warn("story generation failed:", err);
       failGeneration(err instanceof TypeError
-        ? "OpenAI menutup koneksi tanpa header CORS — biasanya karena kunci ditolak. Periksa kunci API Anda."
+        ? `${cfg.label} tidak bisa dihubungi (jaringan atau CORS).`
         : err.message === "no json in answer"
           ? "Model tidak mengembalikan JSON. Coba lagi."
           : err.message);
@@ -1201,7 +1177,7 @@ Return ONLY this JSON and nothing else:
     const count = Number($("#scenes").value);
     applyStory(localStory(premise, count, $("#language").value), premise, count, "contoh lokal");
     $("#offline").hidden = true;
-    toast("Cerita contoh lokal dimuat, tanpa OpenAI.");
+    toast("Cerita contoh lokal dimuat, tanpa AI.");
   }
 
   function localStory(premise, count, lang) {
@@ -1392,29 +1368,30 @@ Return ONLY this JSON and nothing else:
     }
 
     try {
-      const saved = JSON.parse(localStorage.getItem("srs.openai") || "null");
-      if (saved && saved.key) {
-        $("#apiKey").value = saved.key;
-        if (saved.model && $("#model").querySelector(`option[value="${saved.model}"]`)) $("#model").value = saved.model;
-        if (saved.base) $("#baseUrl").value = saved.base;
-        $("#remember").checked = true;
+      const saved = JSON.parse(localStorage.getItem("srs.ai") || "null");
+      if (saved?.provider && PROVIDERS[saved.provider]) {
+        $("#llmProvider").value = saved.provider;
+        if (saved.key) { $("#apiKey").value = saved.key; $("#remember").checked = true; }
       }
-    } catch (err) { /* ignore unreadable storage */ }
-    refreshLlmBadge();
+    } catch (err) { /* storage can be blocked */ }
+    syncProviderFields();
 
+    $("#llmProvider").addEventListener("change", syncProviderFields);
+    $("#model").addEventListener("input", refreshLlmBadge);
     $("#apiKey").addEventListener("input", refreshLlmBadge);
-    $("#model").addEventListener("change", () => { refreshLlmBadge(); saveKey(); });
     $("#remember").addEventListener("change", saveKey);
     $("#offline").addEventListener("click", useOfflineStory);
-    try {
-      const savedMedia = localStorage.getItem("srs.pollinations");
-      if (savedMedia) { $("#mediaKey").value = savedMedia; $("#rememberMedia").checked = true; }
-    } catch (err) { /* ignore */ }
-    $("#mediaKey").addEventListener("input", saveMediaKey);
-    $("#rememberMedia").addEventListener("change", saveMediaKey);
+    $("#testKey").addEventListener("click", async () => {
+      $("#testKey").disabled = true;
+      $("#status").textContent = "Memeriksa penyedia…";
+      const result = await checkKey();
+      $("#testKey").disabled = false;
+      $("#status").textContent = result.message;
+      toast(result.message);
+    });
     $("#mediaMode").addEventListener("change", () => {
-      if ($("#mediaMode").value === "video" && !mediaKey()) {
-        toast("Video AI butuh kunci Pollinations; tanpa kunci dipakai gambar AI.");
+      if ($("#mediaMode").value === "gemini" && !aiKey()) {
+        toast("Latar AI memakai kunci Gemini; tanpa kunci dipakai latar prosedural.");
       }
     });
     $("#prepMedia").addEventListener("click", async () => {
@@ -1423,13 +1400,6 @@ Return ONLY this JSON and nothing else:
       await prepareMedia(state.token);
       $("#prepMedia").disabled = false;
       drawPreview();
-    });
-    $("#testKey").addEventListener("click", async () => {
-      $("#testKey").disabled = true;
-      const result = await checkKey();
-      $("#testKey").disabled = false;
-      $("#status").textContent = result.ok ? "Kunci API valid." : result.message;
-      toast(result.ok ? "Kunci API valid." : result.message);
     });
     $("#generate").addEventListener("click", generateStory);
     $("#demo").addEventListener("click", () => { $("#premise").value = SAMPLES[0]; $("#premise").focus(); });
