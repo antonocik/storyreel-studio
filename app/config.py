@@ -82,13 +82,6 @@ STYLES = [
                   "gentle washes of color, delicate ink linework, whimsical and warm",
         "palette": [(246, 238, 226), (196, 176, 150), (120, 132, 118)],
     },
-    {
-        "id": "anime",
-        "label": "Anime Film",
-        "prompt": "anime film still, hand-painted backgrounds, soft cel shading, "
-                  "lush environments, warm sunlight, Studio-quality composition, detailed",
-        "palette": [(26, 38, 54), (86, 132, 160), (248, 214, 152)],
-    },
 ]
 
 ASPECTS = {
