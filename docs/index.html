@@ -330,13 +330,16 @@
         <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci di browser ini</span></label>
         <p class="field-note" id="providerNote">Gemini punya kuota gratis tanpa kartu kredit (aistudio.google.com/apikey). Kunci dikirim langsung dari browser ke Google, tidak lewat server mana pun. Ollama lokal tidak butuh kunci sama sekali, cukup <code>ollama serve</code>.</p>
         <details id="ollamaHelp" hidden>
-          <summary>Ollama menolak halaman ini? Buka petunjuk CORS</summary>
+          <summary>Ollama tidak tersambung? Buka tiga penyebab dan solusinya</summary>
           <div class="field-note">
-            <p>Ollama hanya menerima halaman dari komputer itu sendiri. Izinkan domain ini, lalu jalankan ulang Ollama:</p>
+            <p><b>1. Ollama belum jalan.</b> Jalankan <code>ollama serve</code>, lalu pastikan modelnya ada: <code>ollama pull llama3.2</code>.</p>
+            <p><b>2. Ollama menolak halaman ini (CORS).</b> Secara bawaan Ollama hanya melayani halaman dari komputer itu sendiri. Izinkan domain ini, lalu jalankan ulang Ollama:</p>
             <p><b>Terminal</b> <code>OLLAMA_ORIGINS=* ollama serve</code></p>
             <p><b>Linux (systemd)</b> <code>sudo systemctl edit ollama.service</code>, tambahkan <code>Environment="OLLAMA_ORIGINS=*"</code>, lalu <code>sudo systemctl restart ollama</code></p>
             <p><b>macOS</b> <code>launchctl setenv OLLAMA_ORIGINS "*"</code>, lalu keluar dari Ollama di menu bar dan buka lagi</p>
             <p><b>Windows</b> <code>setx OLLAMA_ORIGINS "*"</code>, lalu tutup Ollama dari tray dan jalankan lagi</p>
+            <p><b>3. Browser memblokir akses jaringan lokal.</b> Chrome versi baru meminta izin sebelum halaman internet menyentuh <code>127.0.0.1</code>. Klik ikon di kiri address bar, izinkan akses jaringan lokal, lalu muat ulang halaman ini.</p>
+            <p>Paling praktis: jalankan aplikasi penuh di komputer Anda (<code>http://localhost:12000</code>). Di sana Ollama dipanggil oleh server, jadi tidak ada CORS atau izin jaringan lokal sama sekali.</p>
           </div>
         </details>
         <button class="ghost" id="testKey" type="button" style="margin-top:10px">Tes kunci</button>
@@ -1112,12 +1115,11 @@ Return ONLY this JSON and nothing else:
     if (provider === "gemini") return askGemini(system, prompt);
     if (provider === "groq") return askOpenAICompatible("https://api.groq.com/openai/v1", aiKey(), system, prompt);
     const status = await ollamaStatus();
-    $("#ollamaHelp").hidden = status.state !== "cors";
-    if (status.state === "cors") {
-      throw new Error("Ollama menolak halaman ini (CORS 403). Jalankan ulang dengan OLLAMA_ORIGINS=*.");
-    }
-    if (status.state === "down") {
-      throw new Error("Ollama tidak menjawab di 127.0.0.1:11434. Jalankan `ollama serve` dulu.");
+    if (status.state !== "ok") {
+      $("#ollamaHelp").hidden = false;
+      throw new Error(status.state === "cors"
+        ? "Ollama hidup, tetapi menolak halaman ini (CORS). Jalankan ulang dengan OLLAMA_ORIGINS=* — lihat petunjuk di panel penulis."
+        : "Ollama tidak bisa dihubungi dari halaman ini. Tiga penyebab: server belum jalan, OLLAMA_ORIGINS belum di-set, atau browser memblokir akses jaringan lokal — lihat petunjuk di panel penulis.");
     }
     return askOpenAICompatible(`${status.base}/v1`, "", system, prompt);
   }
@@ -1127,12 +1129,11 @@ Return ONLY this JSON and nothing else:
     try {
       if (provider === "ollama") {
         const status = await ollamaStatus();
-        $("#ollamaHelp").hidden = status.state !== "cors";
-        if (status.state === "cors") {
-          return { ok: false, message: `Ollama hidup di ${status.base}, tetapi menolak halaman ini (CORS 403). Jalankan ulang dengan OLLAMA_ORIGINS=* — petunjuknya sudah dibuka di panel ini.` };
-        }
-        if (status.state === "down") {
-          return { ok: false, message: "Ollama tidak menjawab di 127.0.0.1:11434 maupun localhost:11434. Jalankan `ollama serve` dulu." };
+        if (status.state !== "ok") {
+          $("#ollamaHelp").hidden = false;
+          return { ok: false, message: status.state === "cors"
+            ? `Ollama hidup di ${status.base}, tetapi menolak halaman ini (CORS). Jalankan ulang dengan OLLAMA_ORIGINS=* — petunjuknya sudah dibuka di panel ini.`
+            : "Ollama tidak bisa dihubungi dari halaman ini. Cek tiga penyebab di petunjuk yang sudah dibuka di panel ini." };
         }
         if (status.names.length && !status.names.some((name) => name.startsWith(aiModel()))) {
           return { ok: false, message: `Model ${aiModel()} belum diunduh. Jalankan: ollama pull ${aiModel()}` };
