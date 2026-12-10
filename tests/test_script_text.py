@@ -26,6 +26,23 @@ def test_multi_line_narration_is_joined():
     assert story.scenes[0]["narration"] == "baris satu baris dua"
 
 
+def test_numbered_heading_prefix_is_not_repeated():
+    story = parse_manual_script("Babak 1 · Hujan\nNarasi.\n---\nBabak 2 · Kertas\nNarasi dua.")
+    assert [s["heading"] for s in story.scenes] == [
+        "Chapter 1 · Hujan",
+        "Chapter 2 · Kertas",
+    ]
+    assert story.title == "Hujan"
+
+
+def test_logline_is_clipped_on_a_word_boundary():
+    body = ("kata " * 60).strip()
+    story = parse_manual_script(f"Judul\n{body}\n---\nLain\nNarasi.")
+    logline = story.logline
+    assert logline.endswith("…")
+    assert (logline[:-1] + " ") in body
+
+
 def test_empty_script_raises():
     with pytest.raises(ScriptError):
         parse_manual_script("   \n\n  ")
