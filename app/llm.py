@@ -153,9 +153,11 @@ _BUSY_HINTS = {
 
 
 def _models(provider: str) -> list[str]:
-    """Models to try in order; a free tier occasionally drops a single model."""
+    """Models to try in order; a free tier occasionally drops or drains a model."""
     if provider == "gemini":
-        return [settings.gemini_text_model]
+        models = [settings.gemini_text_model]
+        models += [m.strip() for m in settings.gemini_text_fallbacks.split(",") if m.strip()]
+        return list(dict.fromkeys(models))
     if provider == "groq":
         return [settings.groq_model]
     if provider == "ollama":
@@ -189,6 +191,8 @@ def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
 
 _PERMANENT_HINTS = ("insufficient_quota", "credit_balance_exhausted", "invalid_api_key",
                     "billing_hard_limit_reached", "account_deactivated", "quota")
+
+_KEY_STATUSES = {401, 403}  # a rejected key fails on every model, so do not switch
 
 
 def _permanent(resp: httpx.Response) -> bool:
@@ -246,17 +250,33 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
 
     last_code: int | str = ""
     last_detail = ""
-    for model in _models(provider):
+    models = _models(provider)
+    for position, model in enumerate(models):
+        # A bad key fails on every model, so stop at once; anything else may be
+        # specific to this model and is worth retrying with the next one.
+        can_switch = position + 1 < len(models)
         thinking = True
         url, headers, payload = _request_spec(provider, model, messages, temperature, max_tokens)
         for attempt in range(retries):
             try:
                 with httpx.Client(timeout=300) as client:
                     resp = client.post(url, json=payload, headers=headers)
+                    # Some Gemini models reject thinkingConfig with a bare
+                    # "invalid argument" 400, so retry once without it on the same
+                    # attempt instead of spending a retry.
+                    if provider == "gemini" and thinking and resp.status_code == 400:
+                        thinking = False
+                        url, headers, payload = _request_spec(
+                            provider, model, messages, temperature, max_tokens, thinking=False)
+                        log.info("llm: %s menolak thinkingConfig, mengulang tanpanya", model)
+                        resp = client.post(url, json=payload, headers=headers)
                 if resp.status_code in busy:
                     if _permanent(resp):
                         log.warning("llm: %s menolak permanen (HTTP %s): %s",
                                     provider, resp.status_code, resp.text[:160])
+                        if can_switch and resp.status_code not in _KEY_STATUSES:
+                            last_code, last_detail = resp.status_code, resp.text[:200]
+                            break
                         raise _busy_error(resp.status_code, resp.text)
                     delay = _sleep_for(resp, attempt)
                     log.warning("llm: %s HTTP %s, retrying in %.0fs (attempt %s/%s)",
@@ -264,18 +284,16 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                     last_code, last_detail = resp.status_code, resp.text[:200]
                     time.sleep(delay)
                     continue
-                if (provider == "gemini" and thinking and resp.status_code == 400
-                        and "thinking" in resp.text.lower()):
-                    thinking = False
-                    url, headers, payload = _request_spec(
-                        provider, model, messages, temperature, max_tokens, thinking=False)
-                    log.info("llm: %s menolak thinkingConfig, mengulang tanpanya", model)
-                    continue
                 if resp.status_code >= 400:
                     if provider == "ollama" and resp.status_code == 404:
                         raise ScriptError(
                             f"Model {model} belum ada di Ollama. Jalankan `ollama pull {model}`, "
                             "atau set OLLAMA_MODEL ke model yang sudah terunduh.")
+                    if can_switch and resp.status_code not in _KEY_STATUSES:
+                        log.warning("llm: %s tidak bisa dipakai (HTTP %s); mencoba %s",
+                                    model, resp.status_code, models[position + 1])
+                        last_code, last_detail = resp.status_code, resp.text[:200]
+                        break
                     raise _busy_error(resp.status_code, resp.text)
                 data = resp.json()
                 _LAST_PROVIDER["name"] = provider
