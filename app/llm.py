@@ -263,6 +263,10 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                     time.sleep(delay)
                     continue
                 if resp.status_code >= 400:
+                    if provider == "ollama" and resp.status_code == 404:
+                        raise ScriptError(
+                            f"Model {model} belum ada di Ollama. Jalankan `ollama pull {model}`, "
+                            "atau set OLLAMA_MODEL ke model yang sudah terunduh.")
                     raise _busy_error(resp.status_code, resp.text)
                 data = resp.json()
                 _LAST_PROVIDER["name"] = provider

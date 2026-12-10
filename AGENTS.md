@@ -46,6 +46,16 @@ Set `GEMINI_API_KEY` to use Gemini for both script and images. Without any key t
 app still runs: scripts go to a local Ollama (see the LLM routing section) and every
 frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
 
+## This container (no root)
+
+`apt-get` is not available, so the tooling lives in `/workspace/tools`:
+
+- `tools/ollama/bin/ollama` with `OLLAMA_MODELS=/workspace/tools/models` (llama3.2,
+  qwen2.5:7b). Start it as `OLLAMA_ORIGINS='*' ollama serve`; the origin wildcard is
+  what lets the GitHub-Pages edition talk to it from the browser.
+- `tools/bin/ffmpeg` + `ffprobe` (static build). The server must be started with
+  `PATH=/workspace/tools/bin:$PATH` or every job dies at the preflight check.
+
 ## Layout
 
 - `app/config.py` — voices, styles, aspect presets, env-driven `Settings`.
@@ -138,7 +148,9 @@ Everything is free: no Pollinations, no paid key required. `app/llm.py` resolves
 `LLM_PROVIDER=auto` to the first usable free backend — `ollama_available()` probes
 `GET {OLLAMA_BASE_URL}/api/tags` (cached 30 s, 1 s timeout), then `GEMINI_API_KEY`,
 then `GROQ_API_KEY`, and finally falls back to `ollama` so the error message tells
-the user to start it. `provider_chain()` appends `LLM_FALLBACK` when set. A 401/403
+the user to start it. Default model is `qwen2.5:7b`; `llama3.2` (3B) still works
+but writes rougher Indonesian, and a missing model gets a 404 message naming the
+exact `ollama pull` command. `provider_chain()` appends `LLM_FALLBACK` when set. A 401/403
 or a quota body is permanent and moves to the next provider immediately; 429/5xx are
 retried with backoff. `active_provider()` reports who actually answered, and the
 topbar badge shows that value.

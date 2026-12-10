@@ -69,8 +69,9 @@ Provider dipilih otomatis dan semuanya gratis:
 Tidak ada langganan dan tidak ada Pollinations. Urutan `LLM_PROVIDER=auto`:
 
 1. **Ollama lokal** — tanpa kunci sama sekali. Pasang dari ollama.com, jalankan
-   `ollama serve`, lalu `ollama pull llama3.2`. Model 3B jalan di CPU (±3 menit
-   untuk 3 babak pendek); `qwen2.5:7b` atau `llama3.1:8b` lebih rapi kalau RAM cukup.
+   `ollama serve`, lalu `ollama pull qwen2.5:7b` (default, ±4 menit untuk 2 babak
+   pendek di CPU 4 core). `llama3.2` (3B, ±2 GB) lebih ringan tapi prosanya kasar;
+   `llama3.1:8b` pilihan lain kalau RAM ≥ 12 GB.
 2. **Gemini** (`GEMINI_API_KEY`, kuota gratis tanpa kartu kredit dari
    aistudio.google.com/apikey) — paling cepat untuk naskah panjang.
 3. **Groq** (`GROQ_API_KEY`, kuota gratis dari console.groq.com/keys).
