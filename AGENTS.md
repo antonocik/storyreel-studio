@@ -124,6 +124,11 @@ whole block blinks on every word. Karaoke is off unless the request sets
 `--accent-ink`) and a radius scale (`--r-xs` … `--r-lg`). Add new UI by reusing
 those tokens; do not hardcode hex values.
 
+The same token values and component shapes are mirrored in `docs/index.html`
+(Web Edition), so a change to one UI should be mirrored in the other. Both use the
+system font stack — no webfont request — and the `--line-2` name is kept as an
+alias of `--line-strong` for older rules.
+
 Conventions worth keeping:
 - Panels use `<h2 class="panel-title"><i>1</i>Label</h2>`; the `<i>` is the
   numbered chip drawn by CSS.
