@@ -1,5 +1,6 @@
 """Provider routing: free backends first, paid ones only when asked for."""
 import httpx
+import pytest
 
 from app import llm
 from app.config import settings
@@ -68,11 +69,93 @@ def test_quota_and_auth_failures_are_permanent():
 
 def test_each_free_provider_uses_its_own_model(monkeypatch):
     monkeypatch.setattr(settings, "gemini_text_model", "gemini-2.5-flash")
+    monkeypatch.setattr(settings, "gemini_text_fallbacks", "")
     monkeypatch.setattr(settings, "groq_model", "llama-3.3-70b-versatile")
     monkeypatch.setattr(settings, "ollama_model", "llama3.2")
     assert llm._models("gemini") == ["gemini-2.5-flash"]
     assert llm._models("groq") == ["llama-3.3-70b-versatile"]
     assert llm._models("ollama") == ["llama3.2"]
+
+
+def test_gemini_lists_lighter_models_after_the_primary(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_text_model", "gemini-3.5-flash")
+    monkeypatch.setattr(settings, "gemini_text_fallbacks", "gemini-3.5-flash-lite, gemini-3.5-flash")
+    assert llm._models("gemini") == ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
+
+
+def _fake_transport(monkeypatch, handler):
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def post(self, url, json=None, headers=None):
+            return handler(url, json)
+
+    monkeypatch.setattr(llm.httpx, "Client", FakeClient)
+
+
+def test_drained_gemini_model_hands_over_to_the_next_one(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "llm_fallback", "")
+    monkeypatch.setattr(settings, "gemini_text_model", "gemini-3.5-flash")
+    monkeypatch.setattr(settings, "gemini_text_fallbacks", "gemini-3.5-flash-lite")
+    seen = []
+
+    def handler(url, payload=None):
+        seen.append(url)
+        if "gemini-3.5-flash-lite" in url:
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Halo"}]}}]})
+        return httpx.Response(429, json={"error": {
+            "code": 429, "status": "RESOURCE_EXHAUSTED",
+            "message": "You exceeded your current quota, please check your plan"}})
+
+    _fake_transport(monkeypatch, handler)
+    assert llm._chat([{"role": "user", "content": "hi"}], retries=1) == "Halo"
+    assert len(seen) == 2 and "gemini-3.5-flash-lite" in seen[-1]
+
+
+def test_thinking_rejection_is_retried_on_the_same_attempt(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "llm_fallback", "")
+    monkeypatch.setattr(settings, "gemini_text_model", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(settings, "gemini_text_fallbacks", "")
+    payloads = []
+
+    def handler(url, payload=None):
+        payloads.append(payload)
+        if "thinkingConfig" in payload.get("generationConfig", {}):
+            return httpx.Response(400, json={"error": {
+                "code": 400, "status": "INVALID_ARGUMENT",
+                "message": "Request contains an invalid argument."}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Halo"}]}}]})
+
+    _fake_transport(monkeypatch, handler)
+    assert llm._chat([{"role": "user", "content": "hi"}], retries=1) == "Halo"
+    assert len(payloads) == 2
+    assert "thinkingConfig" not in payloads[-1]["generationConfig"]
+
+
+def test_rejected_key_does_not_switch_models(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "llm_fallback", "")
+    monkeypatch.setattr(settings, "gemini_text_model", "gemini-3.5-flash")
+    monkeypatch.setattr(settings, "gemini_text_fallbacks", "gemini-3.5-flash-lite")
+    seen = []
+
+    def handler(url, payload=None):
+        seen.append(url)
+        return httpx.Response(401, json={"error": {"code": "invalid_api_key"}})
+
+    _fake_transport(monkeypatch, handler)
+    with pytest.raises(llm.ScriptError):
+        llm._chat([{"role": "user", "content": "hi"}], retries=1)
+    assert len(seen) == 1
 
 
 def test_ollama_request_carries_no_credentials(monkeypatch):

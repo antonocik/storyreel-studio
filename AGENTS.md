@@ -160,6 +160,16 @@ or a quota body is permanent and moves to the next provider immediately; 429/5xx
 retried with backoff. `active_provider()` reports who actually answered, and the
 topbar badge shows that value.
 
+Gemini free tiers drain one model at a time, so `_models()` lists the configured
+model first and then `GEMINI_TEXT_FALLBACKS` (default
+`gemini-3.5-flash-lite,gemini-flash-latest`). A drained or retired model hands over
+to the next model before the provider is given up; only 401/403 stop at once,
+because a rejected key fails on every model. `gemini-3.5-flash` is paid-tier on a
+free key (429 `RESOURCE_EXHAUSTED`), so `.env` here points `GEMINI_TEXT_MODEL` at
+`gemini-3.5-flash-lite`. Some models answer `thinkingConfig` with a bare
+`400 INVALID_ARGUMENT`, so a Gemini 400 is retried once without it on the same
+attempt — not as a separate retry, or the retry budget runs out.
+
 Ollama is spoken to over its OpenAI-compatible `/v1/chat/completions` with no
 Authorization header; Gemini keeps its native `generateContent` shape.
 
