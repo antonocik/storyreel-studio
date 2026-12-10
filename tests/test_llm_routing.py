@@ -89,3 +89,21 @@ def test_groq_request_uses_a_bearer_key(monkeypatch):
     url, headers, _ = llm._request_spec("groq", "llama-3.3-70b-versatile", [{"role": "user", "content": "hi"}], 0.9, 100)
     assert url == "https://api.groq.com/openai/v1/chat/completions"
     assert headers["Authorization"] == "Bearer gsk-test"
+
+
+def test_outline_accepts_the_scenes_alias():
+    bible = {"scenes": [{"heading": "A", "narration": "Kalimat pertama."}]}
+    chapters = llm._chapters_from(bible)
+    assert chapters == [{"heading": "A", "narration": "Kalimat pertama.", "summary": "Kalimat pertama."}]
+
+
+def test_outline_drops_items_without_a_summary():
+    assert llm._chapters_from({"chapters": ["bukan dict", {}, {"heading": ""}]}) == []
+
+
+def test_local_outline_fills_the_requested_chapter_count():
+    brief = llm.Brief(premise="Penjual bakso", language="id", scenes=5)
+    chapters = llm._local_outline(brief)
+    assert len(chapters) == 5
+    assert all(chapter["summary"] for chapter in chapters)
+    assert chapters[0]["heading"] == "Babak 1"

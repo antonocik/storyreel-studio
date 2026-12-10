@@ -512,14 +512,15 @@ def generate_story(brief: Brief, check: Callable[[], None] | None = None) -> Sto
         {"role": "user", "content": _outline_prompt(brief)},
     ], temperature=0.85, max_tokens=6000))
 
-    chapters = [c for c in bible.get("chapters", []) if isinstance(c, dict)]
-    if not chapters:
-        raise ScriptError("The script writer returned no chapters. Try again or paste a script.")
+    chapters = _chapters_from(bible)
     log.info("script: outline returned %s of %s chapters", len(chapters), brief.scenes)
     guard()
     chapters = _complete_outline(brief, bible, chapters)[: brief.scenes]
     if len(chapters) < brief.scenes:
-        log.warning("script: only %s of %s chapters available", len(chapters), brief.scenes)
+        filled = _local_outline(brief)
+        log.warning("script: model gave %s of %s chapters, filling the rest locally",
+                    len(chapters), brief.scenes)
+        chapters = chapters + filled[len(chapters):]
 
     scenes: list[dict[str, Any]] = []
     previous_tail = ""
@@ -571,6 +572,44 @@ def _hashtags(bible: dict[str, Any], brief: Brief, title: str) -> list[str]:
     words = re.findall(r"[A-Za-zÀ-ÿ]{4,}", title)[:3]
     tags = tags + base + [f"#{w[:1].upper()}{w[1:]}" for w in words]
     return list(dict.fromkeys(tags))[:10]
+
+
+_LOCAL_BEATS = {
+    "id": ["Kehidupan yang tenang pecah ketika kabar buruk datang dari kota.",
+           "Di tengah tekanan, seseorang menawarkan bantuan yang terasa terlalu murah hati.",
+           "Rahasia lama terbuka dan semua orang harus mempertanggungjawabkannya.",
+           "Pilihan terakhir diambil, walau harganya jauh lebih mahal dari dugaan."],
+    "en": ["The quiet life breaks when bad news arrives from the city.",
+           "Under pressure, someone offers help that feels too generous.",
+           "An old secret surfaces and everyone must answer for it.",
+           "The final choice is made, and it costs far more than expected."],
+}
+
+
+def _chapters_from(bible: dict[str, Any]) -> list[dict[str, Any]]:
+    """Small models drift between "chapters", "scenes" and "beats"; accept them all."""
+    for key in ("chapters", "scenes", "beats", "plot"):
+        raw = bible.get(key)
+        if not isinstance(raw, list):
+            continue
+        chapters = [item for item in raw if isinstance(item, dict)]
+        for item in chapters:
+            item.setdefault("summary", str(item.get("narration") or item.get("heading") or "")[:200])
+        chapters = [item for item in chapters if item.get("summary")]
+        if chapters:
+            return chapters
+    return []
+
+
+def _local_outline(brief: Brief) -> list[dict[str, Any]]:
+    """A beat skeleton so a weak model still produces a video instead of an error."""
+    beats = _LOCAL_BEATS["id" if brief.language == "id" else "en"]
+    label = "Babak" if brief.language == "id" else "Chapter"
+    return [
+        {"heading": f"{label} {i + 1}", "summary": beats[i % len(beats)],
+         "image_prompt": f"{brief.style_prompt}, cinematic frame, no text"}
+        for i in range(brief.scenes)
+    ]
 
 
 def _complete_outline(brief: Brief, bible: dict[str, Any],
