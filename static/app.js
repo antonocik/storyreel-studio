@@ -84,7 +84,7 @@ async function loadOptions() {
 
   const aiOption = document.querySelector('#imageMode option[value="ai"]');
   if (aiOption) {
-    aiOption.textContent = p.image === "gemini" || p.image === "openai"
+    aiOption.textContent = p.image === "gemini"
       ? `${p.image_model || p.image} · ±10 detik per babak`
       : "AI image · butuh GEMINI_API_KEY";
   }

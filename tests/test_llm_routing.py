@@ -56,6 +56,13 @@ def test_chain_appends_the_configured_fallback(monkeypatch):
     assert llm.provider_chain() == ["ollama", "gemini"]
 
 
+def test_leftover_openai_provider_degrades_to_a_free_one(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "openai")
+    monkeypatch.setattr(settings, "gemini_api_key", "g-key")
+    monkeypatch.setattr(llm, "ollama_available", lambda: False)
+    assert llm.provider_name() == "gemini"
+
+
 def test_quota_and_auth_failures_are_permanent():
     quota = httpx.Response(429, json={"error": {"code": "credit_balance_exhausted"}})
     auth = httpx.Response(401, json={"error": {"code": "invalid_api_key"}})
