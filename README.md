@@ -23,6 +23,14 @@ dan tombol **↻** di riwayat render mengulang render dengan setelan yang sama.
 Opsi **Sorot kata** membuat subtitle bergaya karaoke: kata yang sedang dibaca
 berwarna emas, kata lain tetap putih.
 
+## Gaya visual
+
+Delapan preset (lihat `STYLES` di `app/config.py`): Period Drama, Chinese Village
+Drama, Modern Thriller, Dark Fantasy, Watercolor Storybook, **Cinematic Realism**
+(modern, cahaya alami), **Classic Noir** (hitam-putih), dan **Neon Sci-Fi**
+(cyberpunk). Tiap preset membawa prompt gambar untuk Gemini dan palet warna untuk
+latar prosedural, jadi hasilnya tetap konsisten tanpa kunci gambar.
+
 ## Coba di browser (GitHub Pages)
 
 Versi statis berjalan penuh di browser tanpa server: naskah dari AI gratis, latar
@@ -70,9 +78,10 @@ Provider dipilih otomatis dan semuanya gratis:
 Tidak ada langganan dan tidak ada Pollinations. Urutan `LLM_PROVIDER=auto`:
 
 1. **Ollama lokal** — tanpa kunci sama sekali. Pasang dari ollama.com, jalankan
-   `ollama serve`, lalu `ollama pull qwen2.5:7b` (default, ±4 menit untuk 2 babak
-   pendek di CPU 4 core). `llama3.2` (3B, ±2 GB) lebih ringan tapi prosanya kasar;
-   `llama3.1:8b` pilihan lain kalau RAM ≥ 12 GB.
+   `ollama serve`, lalu `ollama pull qwen2.5:14b` (default, ±9 GB; prosa Indonesia
+   paling rapi, ±8 menit untuk 2 babak pendek di CPU 4 core). Kalau mesin terbatas,
+   `OLLAMA_MODEL=qwen2.5:7b` (±4,7 GB, ±6 tok/detik) jauh lebih cepat meski prosanya
+   lebih kasar.
 2. **Gemini** (`GEMINI_API_KEY`, kuota gratis tanpa kartu kredit dari
    aistudio.google.com/apikey) — paling cepat untuk naskah panjang.
 3. **Groq** (`GROQ_API_KEY`, kuota gratis dari console.groq.com/keys).
@@ -113,7 +122,7 @@ babak untuk gambar Gemini.
 | --- | --- | --- |
 | `LLM_PROVIDER` | `auto` | `auto`, `ollama`, `gemini`, `groq`, `offline` |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Server Ollama lokal (tanpa kunci) |
-| `OLLAMA_MODEL` | `llama3.2` | Model Ollama untuk naskah |
+| `OLLAMA_MODEL` | `qwen2.5:14b` | Model Ollama untuk naskah (`qwen2.5:7b` lebih cepat) |
 | `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
 | `GEMINI_API_KEY` | – | Kunci Google AI Studio (kuota gratis); juga mengaktifkan gambar AI |
