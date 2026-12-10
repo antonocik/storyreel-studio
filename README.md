@@ -55,7 +55,7 @@ aman dijalankan di container yang baru dibangun. Kunci API bisa ditulis di file
 Provider dipilih otomatis dan semuanya gratis:
 
 - **Naskah** — Ollama lokal bila sedang jalan (tanpa kunci), lalu Gemini
-  `gemini-2.5-flash` bila `GEMINI_API_KEY` ada, lalu Groq bila `GROQ_API_KEY` ada.
+  `gemini-3.5-flash` bila `GEMINI_API_KEY` ada, lalu Groq bila `GROQ_API_KEY` ada.
   Isi `LLM_FALLBACK` (mis. `gemini`) agar naskah tetap jalan saat provider utama
   menolak permanen — kegagalan permanen langsung dialihkan tanpa menunggu retry.
 - **Gambar** — Gemini `gemini-2.5-flash-image`, satu gambar per babak dengan rasio
@@ -116,7 +116,7 @@ babak untuk gambar Gemini.
 | `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
 | `GEMINI_API_KEY` | – | Kunci Google AI Studio (kuota gratis); juga mengaktifkan gambar AI |
-| `GEMINI_TEXT_MODEL` | `gemini-2.5-flash` | Model penulis naskah Gemini |
+| `GEMINI_TEXT_MODEL` | `gemini-3.5-flash` | Model penulis naskah Gemini |
 | `GEMINI_IMAGE_MODEL` | `gemini-2.5-flash-image` | Model gambar per babak |
 | `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung |
 | `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati |

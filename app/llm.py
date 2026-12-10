@@ -166,12 +166,13 @@ def _models(provider: str) -> list[str]:
 
 
 def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
-                  temperature: float, max_tokens: int) -> tuple[str, dict[str, str], dict[str, Any]]:
+                  temperature: float, max_tokens: int,
+                  thinking: bool = True) -> tuple[str, dict[str, str], dict[str, Any]]:
     if provider == "gemini":
         url = (f"{settings.gemini_base_url.rstrip('/')}"
                f"/models/{model}:generateContent")
         headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
-        return url, headers, _gemini_payload(messages, temperature, max_tokens)
+        return url, headers, _gemini_payload(messages, temperature, max_tokens, thinking)
     if provider == "openai":
         url = settings.openai_base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
@@ -246,6 +247,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
     last_code: int | str = ""
     last_detail = ""
     for model in _models(provider):
+        thinking = True
         url, headers, payload = _request_spec(provider, model, messages, temperature, max_tokens)
         for attempt in range(retries):
             try:
@@ -261,6 +263,13 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                                 model, resp.status_code, delay, attempt + 1, retries)
                     last_code, last_detail = resp.status_code, resp.text[:200]
                     time.sleep(delay)
+                    continue
+                if (provider == "gemini" and thinking and resp.status_code == 400
+                        and "thinking" in resp.text.lower()):
+                    thinking = False
+                    url, headers, payload = _request_spec(
+                        provider, model, messages, temperature, max_tokens, thinking=False)
+                    log.info("llm: %s menolak thinkingConfig, mengulang tanpanya", model)
                     continue
                 if resp.status_code >= 400:
                     if provider == "ollama" and resp.status_code == 404:
@@ -283,7 +292,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
 
 
 def _gemini_payload(messages: list[dict[str, str]], temperature: float,
-                    max_tokens: int) -> dict[str, Any]:
+                    max_tokens: int, thinking: bool = True) -> dict[str, Any]:
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     contents = [
         {"role": "model" if m["role"] == "assistant" else "user",
@@ -296,9 +305,12 @@ def _gemini_payload(messages: list[dict[str, str]], temperature: float,
             "temperature": temperature,
             "maxOutputTokens": max_tokens,
             "responseMimeType": "application/json",
-            "thinkingConfig": {"thinkingBudget": settings.gemini_thinking_budget},
         },
     }
+    # Lite models reject thinkingConfig outright, so it is only sent on request.
+    if thinking:
+        payload["generationConfig"]["thinkingConfig"] = {
+            "thinkingBudget": settings.gemini_thinking_budget}
     if system:
         payload["systemInstruction"] = {"parts": [{"text": system}]}
     return payload
