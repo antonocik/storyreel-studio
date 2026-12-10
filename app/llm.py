@@ -78,9 +78,17 @@ class Story:
 FREE_PROVIDERS = ("ollama", "gemini", "groq")
 
 
+FREE_PROVIDERS = ("auto", "ollama", "gemini", "groq", "offline")
+
+
 def _provider() -> str:
-    if settings.llm_provider != "auto":
-        return settings.llm_provider
+    chosen = (settings.llm_provider or "auto").strip().lower()
+    if chosen not in FREE_PROVIDERS:
+        # e.g. a leftover LLM_PROVIDER=openai: no paid backend is wired up any more.
+        log.warning("llm: provider %r bukan penyedia gratis, memakai auto", chosen)
+        chosen = "auto"
+    if chosen != "auto":
+        return chosen
     if ollama_available():
         return "ollama"
     if settings.gemini_api_key:
@@ -137,7 +145,7 @@ def model_name() -> str:
         return settings.groq_model
     if provider == "ollama":
         return settings.ollama_model
-    return settings.llm_model or "gpt-4o-mini"
+    return ""
 
 
 BUSY_STATUSES = {429, 500, 502, 503, 504}
@@ -162,9 +170,7 @@ def _models(provider: str) -> list[str]:
         return [settings.groq_model]
     if provider == "ollama":
         return [settings.ollama_model]
-    if provider == "openai":
-        return [settings.llm_model or "gpt-4o-mini"]
-    return [settings.llm_model] if settings.llm_model else []
+    return []
 
 
 def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
@@ -175,10 +181,7 @@ def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
                f"/models/{model}:generateContent")
         headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
         return url, headers, _gemini_payload(messages, temperature, max_tokens, thinking)
-    if provider == "openai":
-        url = settings.openai_base_url.rstrip("/") + "/chat/completions"
-        headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
-    elif provider == "groq":
+    if provider == "groq":
         url = settings.groq_base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
     else:  # ollama exposes an OpenAI-compatible endpoint and wants no credentials

@@ -61,8 +61,8 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
 - `app/config.py` — voices, styles, aspect presets, env-driven `Settings`.
 - `app/llm.py` — Ollama/Gemini/Groq chat transport, story outline +
   batched narration, JSON salvage, manual-script parsing, description builder.
-- `app/images.py` — Gemini/OpenAI image fetch with rate gate, procedural
-  fallback painter, cover-crop helper.
+- `app/images.py` — Gemini image fetch with rate gate, procedural fallback
+  painter, cover-crop helper.
 - `app/tts.py` — edge-tts synthesis with word boundaries and punctuation restore.
 - `app/subtitles.py` — cue grouping, ASS (burn-in) and SRT writers.
 - `app/audio.py` — procedural ambient score, wav helpers, concat.
@@ -82,11 +82,12 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
   trick when referencing `subtitles.ass`.
 - Free-tier limits are the main constraint: one image per 45 s, LLM calls take
   10–40 s each. Narration is requested in batches (2 chapters when
-  `words_per_scene >= 120`, else 3) because `openai-fast` truncates longer asks.
-- The free chat endpoint answers `402 FREE_LIMIT` (1 reply / 45 s per IP) with the
-  wait inside the body text, and `503` when a model is down. `llm._chat` retries
-  those (honouring "Retry after Ns") and then falls back from `openai-fast` to
-  `openai`. Do not treat 402 as fatal: that silently shortened every chapter.
+  `words_per_scene >= 120`, else 3) because a single giant JSON reply gets
+  truncated.
+- Free endpoints answer `402`/`429` with the wait spelled out in the body and
+  `503` when a model is busy. `llm._chat` retries those (honouring "Retry after
+  Ns") and hands a drained model to the next one in `_models()`. Do not treat 402
+  as fatal: that silently shortened every chapter.
 
 ## Gotchas
 
@@ -96,10 +97,10 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
   multiplied); pass a single image and let zoompan expand it.
 - `Image.open` before passing art to the PIL card builders; those expect images,
   not paths.
-- `openai-fast` regularly answers 503/502/429 and `402 FREE_LIMIT` (1 reply per
-  45 s per IP, wait spelled out in the body). `_chat` retries those, honours
-  "Retry after Ns", then falls back to the `openai` model; `_top_up` extends short
-  chapters. Without that, chapters silently end up at 40 words instead of 150.
+- Free models regularly answer 503/502/429 and `402` with the wait in the body.
+  `_chat` retries those, honours "Retry after Ns", then tries the next model in
+  `GEMINI_TEXT_FALLBACKS`; `_top_up` extends short chapters. Without that,
+  chapters silently end up at 40 words instead of 150.
 - The model's JSON is unreliable: it truncates mid-string, appends one bracket too
   many, or embeds stray quotes. `_extract_json` repairs all three (`_close_json`,
   `_balance`, `raw_decode`); never tighten it back to a bare `json.loads`.
@@ -149,7 +150,9 @@ PAT supplied at run time (`git -c credential.helper=…`); never store it in
 
 ## Naskah (LLM) routing
 
-Everything is free: no Pollinations, no paid key required. `app/llm.py` resolves
+Everything is free: no Pollinations, no paid key, no OpenAI. `openai` is not a
+provider any more — a leftover `LLM_PROVIDER=openai` or `IMAGE_PROVIDER=openai`
+degrades to the free chain instead of failing. `app/llm.py` resolves
 `LLM_PROVIDER=auto` to the first usable free backend — `ollama_available()` probes
 `GET {OLLAMA_BASE_URL}/api/tags` (cached 30 s, 1 s timeout), then `GEMINI_API_KEY`,
 then `GROQ_API_KEY`, and finally falls back to `ollama` so the error message tells

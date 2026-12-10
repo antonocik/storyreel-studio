@@ -25,15 +25,16 @@ berwarna emas, kata lain tetap putih.
 
 ## Coba di browser (GitHub Pages)
 
-Versi statis berjalan penuh di browser tanpa server: naskah dari OpenAI, latar
+Versi statis berjalan penuh di browser tanpa server: naskah dari AI gratis, latar
 sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke,
 dan rekaman `.webm` via MediaRecorder.
 
-Naskah memakai **OpenAI Chat Completions** dengan API key milik Anda sendiri yang
-ditempel di halaman (disimpan di `localStorage` hanya jika Anda mencentang "Ingat
-kunci di browser ini"). Kunci dikirim langsung dari browser ke `api.openai.com`,
-tidak lewat server mana pun. Tanpa kunci, halaman menawarkan cerita contoh lokal
-supaya alur putar/rekam tetap bisa dicoba.
+Naskah memakai salah satu penyedia gratis: **Gemini** atau **Groq** (kunci gratis
+dari Google AI Studio / Groq Console, ditempel di halaman dan disimpan di
+`localStorage` hanya jika Anda mencentang "Ingat kunci di browser ini"), atau
+**Ollama** lokal yang tidak butuh kunci sama sekali. Kunci dikirim langsung dari
+browser ke penyedianya, tidak lewat server mana pun. Tanpa kunci, halaman
+menawarkan cerita contoh lokal supaya alur putar/rekam tetap bisa dicoba.
 
 **https://antonocik.github.io/storyreel-studio/**
 
@@ -110,7 +111,7 @@ babak untuk gambar Gemini.
 
 | Variabel | Default | Fungsi |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `auto` | `auto`, `ollama`, `gemini`, `groq`, `openai`, `offline` |
+| `LLM_PROVIDER` | `auto` | `auto`, `ollama`, `gemini`, `groq`, `offline` |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Server Ollama lokal (tanpa kunci) |
 | `OLLAMA_MODEL` | `llama3.2` | Model Ollama untuk naskah |
 | `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
@@ -121,10 +122,7 @@ babak untuk gambar Gemini.
 | `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung |
 | `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati |
 | `LLM_FALLBACK` | – | Provider cadangan bila provider utama menolak permanen |
-| `IMAGE_PROVIDER` | `auto` | `gemini`, `openai`, `procedural` |
-| `OPENAI_API_KEY` | – | Opsional, berbayar: naskah + gambar `gpt-image-*` |
-| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Endpoint OpenAI-compatible |
-| `IMAGE_MODEL` | `gpt-image-1` | Model gambar OpenAI (`gpt-image-2` untuk akun baru) |
+| `IMAGE_PROVIDER` | `auto` | `gemini`, `procedural` |
 | `IMAGE_MIN_INTERVAL` | `7` | Jeda antar permintaan gambar (detik) |
 | `MAX_SCENES` | `80` | Batas jumlah babak |
 

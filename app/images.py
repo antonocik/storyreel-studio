@@ -104,32 +104,6 @@ async def _gemini_image(prompt: str, width: int, height: int) -> bytes:
     raise RuntimeError(f"Gemini image failed ({last})")
 
 
-def _openai_size(width: int, height: int) -> str:
-    """gpt-image models only accept 1536x1024 / 1024x1536 / 1024x1024."""
-    if width > height:
-        return "1536x1024"
-    if height > width:
-        return "1024x1536"
-    return "1024x1024"
-
-
-async def _openai_image(prompt: str, width: int, height: int) -> bytes:
-    payload = {"model": settings.image_model, "prompt": prompt[:3800],
-               "size": _openai_size(width, height), "n": 1}
-    headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
-    async with httpx.AsyncClient(timeout=300) as client:
-        resp = await client.post(
-            settings.openai_base_url.rstrip("/") + "/images/generations",
-            json=payload, headers=headers,
-        )
-    resp.raise_for_status()
-    item = resp.json()["data"][0]
-    if item.get("b64_json"):
-        return base64.b64decode(item["b64_json"])
-    async with httpx.AsyncClient(timeout=180) as client:
-        return (await client.get(item["url"])).content
-
-
 def _gradient(size: tuple[int, int], top: tuple[int, int, int], bottom: tuple[int, int, int]) -> Image.Image:
     w, h = size
     base = Image.new("RGB", (1, h))
@@ -328,12 +302,12 @@ def _polish(img: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 def provider_name() -> str:
     """Image backend that the current settings resolve to."""
-    chosen = settings.image_provider
-    if chosen == "auto":
-        chosen = "gemini" if settings.gemini_api_key else (
-            "openai" if settings.openai_api_key else "procedural")
+    chosen = (settings.image_provider or "auto").strip().lower()
     if chosen == "ai":
         chosen = "gemini"
+    if chosen not in {"gemini", "procedural"}:
+        # "openai" or any leftover value: only free backends exist now.
+        chosen = "gemini" if settings.gemini_api_key else "procedural"
     if chosen == "gemini" and not settings.gemini_api_key:
         chosen = "procedural"
     return chosen
@@ -344,8 +318,6 @@ def model_name() -> str:
     provider = provider_name()
     if provider == "gemini":
         return settings.gemini_image_model
-    if provider == "openai":
-        return settings.image_model
     return ""
 
 
@@ -355,10 +327,9 @@ async def make_scene_image(prompt: str, out_path: Path, size: tuple[int, int],
     out_path.parent.mkdir(parents=True, exist_ok=True)
     provider = provider_name()
 
-    if provider in {"gemini", "openai"}:
+    if provider == "gemini":
         try:
-            raw = (await _openai_image(prompt, *size) if provider == "openai"
-                   else await _gemini_image(prompt, size[0], size[1]))
+            raw = await _gemini_image(prompt, size[0], size[1])
             img = Image.open(io.BytesIO(raw)).convert("RGB")
             _polish(img, size).save(out_path, "JPEG", quality=92)
             return {"path": str(out_path), "source": provider}

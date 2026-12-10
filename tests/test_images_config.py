@@ -2,7 +2,7 @@
 from PIL import Image
 
 from app import images
-from app.config import ASPECTS, LANGUAGES, STYLES, VOICES
+from app.config import ASPECTS, LANGUAGES, STYLES, VOICES, settings
 
 
 def test_procedural_art_matches_requested_size():
@@ -37,10 +37,12 @@ def test_aspect_ratio_snaps_to_the_closest_preset():
     assert images._aspect_ratio(1080, 1080) == "1:1"
 
 
-def test_openai_image_size_stays_within_supported_set():
-    assert images._openai_size(1920, 1080) == "1536x1024"
-    assert images._openai_size(1080, 1920) == "1024x1536"
-    assert images._openai_size(1080, 1080) == "1024x1024"
+def test_unknown_image_provider_falls_back_to_a_free_backend(monkeypatch):
+    monkeypatch.setattr(settings, "image_provider", "openai")
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    assert images.provider_name() == "procedural"
+    monkeypatch.setattr(settings, "gemini_api_key", "g-key")
+    assert images.provider_name() == "gemini"
 
 
 def test_config_presets_are_complete():

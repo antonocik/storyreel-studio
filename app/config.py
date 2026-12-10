@@ -103,9 +103,8 @@ class Settings:
     """Runtime settings, all overridable with environment variables."""
 
     # Free by default: a local Ollama needs no key, Gemini/Groq free tiers need a
-    # key. Set LLM_PROVIDER=openai only if you want to pay for a model.
+    # key. There is no paid backend: OpenAI is not wired up at all.
     llm_provider: str = os.getenv("LLM_PROVIDER", "auto")
-    llm_model: str = os.getenv("LLM_MODEL", "")
     llm_fallback: str = os.getenv("LLM_FALLBACK", "")
     groq_api_key: str = os.getenv("GROQ_API_KEY", "")
     groq_base_url: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
@@ -121,15 +120,8 @@ class Settings:
     gemini_image_model: str = os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
     gemini_image_size: str = os.getenv("GEMINI_IMAGE_SIZE", "")
     gemini_thinking_budget: int = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
-    openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
-    openai_base_url: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-    image_model: str = os.getenv("IMAGE_MODEL", "gpt-image-1")
     image_min_interval: float = float(os.getenv("IMAGE_MIN_INTERVAL", "7"))
     max_scenes: int = int(os.getenv("MAX_SCENES", "80"))
-
-    @property
-    def has_openai(self) -> bool:
-        return bool(self.openai_api_key)
 
     @property
     def has_gemini(self) -> bool:
