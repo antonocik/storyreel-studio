@@ -745,6 +745,21 @@ def _write_batch(brief: Brief, bible: dict[str, Any], batch: list[dict[str, Any]
     return got[: len(batch)]
 
 
+def _clip_words(text: str, limit: int) -> str:
+    """Cut at a word boundary so the title card never ends mid-word."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    cut = head.rsplit(" ", 1)[0] if " " in head else head
+    return f"{cut.rstrip(' ,;:—-')}…"
+
+
+_HEADING_PREFIX = re.compile(
+    r"^(?:babak|bagian|chapter|episode|part|ep)\s*\d+\s*[·:.\-–—]?\s*", re.IGNORECASE
+)
+
+
 def parse_manual_script(text: str, *, language: str = "id", style_prompt: str = "") -> Story:
     """Build a story from pasted text: blocks separated by a line of '---'."""
     blocks = [b.strip() for b in re.split(r"\n\s*-{3,}\s*\n", text) if b.strip()]
@@ -759,15 +774,18 @@ def parse_manual_script(text: str, *, language: str = "id", style_prompt: str = 
         heading = lines[0] if len(lines[0]) <= 80 and len(lines) > 1 else ""
         body = "\n".join(lines[1:]) if heading else block
         body = re.sub(r"\s+", " ", body).strip()
+        # The placeholder already suggests "Babak 1 · Judul", so drop that prefix
+        # instead of rendering "Chapter 1 · Babak 1 · Judul" on the card.
+        label = _HEADING_PREFIX.sub("", heading.lstrip("# ").strip()).strip()
         scenes.append({
-            "heading": f"Chapter {i} · {heading.lstrip('# ').strip() or 'Story'}",
+            "heading": f"Chapter {i} · {label or 'Story'}",
             "narration": body,
             "image_prompt": f"cinematic scene: {body[:280]}",
         })
     title = scenes[0]["heading"].split("·", 1)[-1].strip() or "Untitled Story"
     return Story(
         title=title[:70],
-        logline=scenes[0]["narration"][:180],
+        logline=_clip_words(scenes[0]["narration"], 180),
         visual_style=style_prompt or "cinematic, warm light, highly detailed",
         characters="",
         scenes=scenes,
