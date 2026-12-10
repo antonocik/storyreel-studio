@@ -450,6 +450,9 @@
           <option value="thriller">Misteri / thriller (dingin)</option>
           <option value="fantasy">Fantasi (ungu)</option>
           <option value="watercolor">Watercolor storybook</option>
+          <option value="realism">Cinematic realism (modern, natural)</option>
+          <option value="noir">Classic noir (hitam-putih)</option>
+          <option value="scifi">Neon sci-fi (cyberpunk)</option>
         </select>
       </label>
       <label class="field">
@@ -503,7 +506,7 @@
         <details id="ollamaHelp" hidden>
           <summary>Ollama tidak tersambung? Buka tiga penyebab dan solusinya</summary>
           <div class="field-note">
-            <p><b>1. Ollama belum jalan.</b> Jalankan <code>ollama serve</code>, lalu pastikan modelnya ada: <code>ollama pull llama3.2</code>.</p>
+            <p><b>1. Ollama belum jalan.</b> Jalankan <code>ollama serve</code>, lalu pastikan modelnya ada: <code>ollama pull qwen2.5:7b</code>.</p>
             <p><b>2. Ollama menolak halaman ini (CORS).</b> Secara bawaan Ollama hanya melayani halaman dari komputer itu sendiri. Izinkan domain ini, lalu jalankan ulang Ollama:</p>
             <p><b>Terminal</b> <code>OLLAMA_ORIGINS=* ollama serve</code></p>
             <p><b>Linux (systemd)</b> <code>sudo systemctl edit ollama.service</code>, tambahkan <code>Environment="OLLAMA_ORIGINS=*"</code>, lalu <code>sudo systemctl restart ollama</code></p>
@@ -589,6 +592,9 @@
     thriller:  { sky: ["#04070d", "#0c1a2b", "#1d3a58"], sun: "#9fc7ff", hills: ["#0b1520", "#070f19", "#04090f"], water: "#06101b", accent: "#7fb3ff" },
     fantasy:   { sky: ["#0b0516", "#2a1140", "#5c2a70"], sun: "#f0b3ff", hills: ["#1a0f2a", "#110a1e", "#090512"], water: "#120921", accent: "#c084fc" },
     watercolor:{ sky: ["#f6ead9", "#eccdb4", "#d7a184"], sun: "#fff6e6", hills: ["#b28a68", "#8a6a4f", "#6b5140"], water: "#c9a98f", accent: "#c98f5a" },
+    realism:   { sky: ["#1a1c1e", "#4a5058", "#8a8070"], sun: "#ffe9c4", hills: ["#3a3f3a", "#2a2e2a", "#1e211e"], water: "#2a3336", accent: "#d8b878" },
+    noir:      { sky: ["#0a0a0c", "#2a2a2e", "#6a6a70"], sun: "#e8e8e8", hills: ["#1a1a1c", "#111113", "#08080a"], water: "#151517", accent: "#cfcfcf" },
+    scifi:     { sky: ["#04060f", "#0c1a3a", "#2a3a8a"], sun: "#7fe8ff", hills: ["#0a1024", "#060a18", "#03040c"], water: "#081020", accent: "#3ee0ff" },
   };
 
   const SAMPLES = [
@@ -891,6 +897,9 @@
     thriller: "neo-noir thriller, cold blue night, rain",
     fantasy: "dark fantasy, purple mist, ancient forest",
     watercolor: "watercolor storybook illustration, soft pastel",
+    realism: "cinematic realism, natural window light, modern everyday life, shallow depth of field, 35mm",
+    noir: "classic black and white film noir, hard shadows, venetian blinds, 1940s, high contrast",
+    scifi: "neon science fiction, cyberpunk city, rain, chrome reflections, cinematic",
   };
 
   function visualPrompt(scene) {
@@ -1177,10 +1186,10 @@ Return ONLY this JSON and nothing else:
     },
     ollama: {
       label: "Ollama",
-      model: "llama3.2",
+      model: "qwen2.5:7b",
       needsKey: false,
       placeholder: "",
-      note: "Ollama berjalan di komputer Anda tanpa kunci dan tanpa biaya: pasang dari ollama.com, jalankan `ollama serve`, lalu `ollama pull llama3.2`. Izinkan halaman ini dengan OLLAMA_ORIGINS=*.",
+      note: "Ollama berjalan di komputer Anda tanpa kunci dan tanpa biaya: pasang dari ollama.com, jalankan `ollama serve`, lalu `ollama pull qwen2.5:7b`. Izinkan halaman ini dengan OLLAMA_ORIGINS=*.",
     },
   };
 

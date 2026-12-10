@@ -48,13 +48,15 @@ frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
 
 ## This container (no root)
 
-`apt-get` is not available, so the tooling lives in `/workspace/tools`:
+The LLM toolchain lives in `/workspace/tools`; system packages come from `apt-get`:
 
-- `tools/ollama/bin/ollama` with `OLLAMA_MODELS=/workspace/tools/models` (llama3.2,
-  qwen2.5:7b). Start it as `OLLAMA_ORIGINS='*' ollama serve`; the origin wildcard is
-  what lets the GitHub-Pages edition talk to it from the browser.
-- `tools/bin/ffmpeg` + `ffprobe` (static build). The server must be started with
-  `PATH=/workspace/tools/bin:$PATH` or every job dies at the preflight check.
+- `tools/ollama/bin/ollama` with `OLLAMA_MODELS=/workspace/tools/models` (qwen2.5:14b
+  default, qwen2.5:7b faster). Start it as `OLLAMA_ORIGINS='*' OLLAMA_KEEP_ALIVE=10m
+  ollama serve`; the origin wildcard is what lets the GitHub-Pages edition talk to it
+  from the browser. Load only one model at a time: 14b + 9b + 7b together exceed the
+  15 GB RAM and the container restarts.
+- `ffmpeg` + `ffprobe` from `apt-get install -y ffmpeg` (they land in `/usr/bin` and
+  are found on `PATH`). A missing binary fails every job at the preflight check.
 
 ## Layout
 
@@ -156,9 +158,11 @@ degrades to the free chain instead of failing. `app/llm.py` resolves
 `LLM_PROVIDER=auto` to the first usable free backend — `ollama_available()` probes
 `GET {OLLAMA_BASE_URL}/api/tags` (cached 30 s, 1 s timeout), then `GEMINI_API_KEY`,
 then `GROQ_API_KEY`, and finally falls back to `ollama` so the error message tells
-the user to start it. Default model is `qwen2.5:7b`; `llama3.2` (3B) still works
-but writes rougher Indonesian, and a missing model gets a 404 message naming the
-exact `ollama pull` command. `provider_chain()` appends `LLM_FALLBACK` when set. A 401/403
+the user to start it. Default model is `qwen2.5:14b` (best Indonesian prose, ~3.5
+tok/s on 4 CPU cores); `qwen2.5:7b` is ~1.7x faster but rougher, and `llama3.2` (3B)
+is lighter still. `gemma2:9b` writes nice prose but drifts off-premise, so it is not
+the default. A missing model gets a 404 message naming the exact `ollama pull`
+command. `provider_chain()` appends `LLM_FALLBACK` when set. A 401/403
 or a quota body is permanent and moves to the next provider immediately; 429/5xx are
 retried with backoff. `active_provider()` reports who actually answered, and the
 topbar badge shows that value.

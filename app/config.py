@@ -82,6 +82,27 @@ STYLES = [
                   "gentle washes of color, delicate ink linework, whimsical and warm",
         "palette": [(246, 238, 226), (196, 176, 150), (120, 132, 118)],
     },
+    {
+        "id": "cinematic-realism",
+        "label": "Cinematic Realism (modern, natural)",
+        "prompt": "cinematic realism still, natural available light, modern everyday setting, "
+                  "muted natural palette, shallow depth of field, 35mm documentary look",
+        "palette": [(26, 28, 30), (74, 80, 86), (196, 178, 150)],
+    },
+    {
+        "id": "noir-bw",
+        "label": "Classic Noir (black & white)",
+        "prompt": "classic black-and-white film noir still, hard directional shadows, "
+                  "venetian blind light, 1940s mood, high contrast monochrome, 35mm grain",
+        "palette": [(8, 8, 10), (72, 72, 76), (208, 208, 208)],
+    },
+    {
+        "id": "neon-scifi",
+        "label": "Neon Sci-Fi (cyberpunk)",
+        "prompt": "cinematic neon science-fiction still, rain-slick cyberpunk street, "
+                  "teal and magenta neon, chrome reflections, volumetric haze, anamorphic lens",
+        "palette": [(4, 6, 16), (28, 40, 96), (46, 224, 255)],
+    },
 ]
 
 ASPECTS = {
@@ -103,7 +124,7 @@ class Settings:
     groq_base_url: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
     groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:14b")
     image_provider: str = os.getenv("IMAGE_PROVIDER", "auto")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
     gemini_base_url: str = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
