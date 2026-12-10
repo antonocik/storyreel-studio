@@ -329,6 +329,16 @@
         </label>
         <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci di browser ini</span></label>
         <p class="field-note" id="providerNote">Gemini punya kuota gratis tanpa kartu kredit (aistudio.google.com/apikey). Kunci dikirim langsung dari browser ke Google, tidak lewat server mana pun. Ollama lokal tidak butuh kunci sama sekali, cukup <code>ollama serve</code>.</p>
+        <details id="ollamaHelp" hidden>
+          <summary>Ollama menolak halaman ini? Buka petunjuk CORS</summary>
+          <div class="field-note">
+            <p>Ollama hanya menerima halaman dari komputer itu sendiri. Izinkan domain ini, lalu jalankan ulang Ollama:</p>
+            <p><b>Terminal</b> <code>OLLAMA_ORIGINS=* ollama serve</code></p>
+            <p><b>Linux (systemd)</b> <code>sudo systemctl edit ollama.service</code>, tambahkan <code>Environment="OLLAMA_ORIGINS=*"</code>, lalu <code>sudo systemctl restart ollama</code></p>
+            <p><b>macOS</b> <code>launchctl setenv OLLAMA_ORIGINS "*"</code>, lalu keluar dari Ollama di menu bar dan buka lagi</p>
+            <p><b>Windows</b> <code>setx OLLAMA_ORIGINS "*"</code>, lalu tutup Ollama dari tray dan jalankan lagi</p>
+          </div>
+        </details>
         <button class="ghost" id="testKey" type="button" style="margin-top:10px">Tes kunci</button>
       </div>
     </details>
@@ -1038,7 +1048,31 @@ Return ONLY this JSON and nothing else:
   }
 
   const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
-  const OLLAMA_BASE = "http://127.0.0.1:11434";
+  const OLLAMA_BASES = ["http://127.0.0.1:11434", "http://localhost:11434"];
+
+  // A blocked CORS request rejects like a dead server, so a no-cors probe is
+  // what separates "not running" from "running but refusing this origin".
+  async function ollamaStatus() {
+    for (const base of OLLAMA_BASES) {
+      try {
+        const res = await fetch(`${base}/api/tags`, { cache: "no-store" });
+        if (!res.ok) continue;
+        const payload = await res.json().catch(() => null);
+        return { state: "ok", base, names: (payload?.models || []).map((item) => item.name) };
+      } catch (err) {
+        console.warn("ollama probe failed:", base, err);
+      }
+    }
+    for (const base of OLLAMA_BASES) {
+      try {
+        await fetch(`${base}/api/tags`, { mode: "no-cors", cache: "no-store" });
+        return { state: "cors", base, names: [] };
+      } catch (err) {
+        console.warn("ollama no-cors probe failed:", base, err);
+      }
+    }
+    return { state: "down", base: OLLAMA_BASES[0], names: [] };
+  }
 
   async function askGemini(system, prompt) {
     const res = await fetch(`${GEMINI_BASE}/models/${encodeURIComponent(aiModel())}:generateContent`, {
@@ -1077,21 +1111,33 @@ Return ONLY this JSON and nothing else:
     const provider = aiProvider();
     if (provider === "gemini") return askGemini(system, prompt);
     if (provider === "groq") return askOpenAICompatible("https://api.groq.com/openai/v1", aiKey(), system, prompt);
-    return askOpenAICompatible(`${OLLAMA_BASE}/v1`, "", system, prompt);
+    const status = await ollamaStatus();
+    $("#ollamaHelp").hidden = status.state !== "cors";
+    if (status.state === "cors") {
+      throw new Error("Ollama menolak halaman ini (CORS 403). Jalankan ulang dengan OLLAMA_ORIGINS=*.");
+    }
+    if (status.state === "down") {
+      throw new Error("Ollama tidak menjawab di 127.0.0.1:11434. Jalankan `ollama serve` dulu.");
+    }
+    return askOpenAICompatible(`${status.base}/v1`, "", system, prompt);
   }
 
   async function checkKey() {
     const provider = aiProvider();
     try {
       if (provider === "ollama") {
-        const res = await fetch(`${OLLAMA_BASE}/api/tags`);
-        if (!res.ok) return { ok: false, message: `Ollama membalas ${res.status}.` };
-        const payload = await res.json();
-        const names = (payload?.models || []).map((item) => item.name);
-        if (names.length && !names.some((name) => name.startsWith(aiModel()))) {
+        const status = await ollamaStatus();
+        $("#ollamaHelp").hidden = status.state !== "cors";
+        if (status.state === "cors") {
+          return { ok: false, message: `Ollama hidup di ${status.base}, tetapi menolak halaman ini (CORS 403). Jalankan ulang dengan OLLAMA_ORIGINS=* — petunjuknya sudah dibuka di panel ini.` };
+        }
+        if (status.state === "down") {
+          return { ok: false, message: "Ollama tidak menjawab di 127.0.0.1:11434 maupun localhost:11434. Jalankan `ollama serve` dulu." };
+        }
+        if (status.names.length && !status.names.some((name) => name.startsWith(aiModel()))) {
           return { ok: false, message: `Model ${aiModel()} belum diunduh. Jalankan: ollama pull ${aiModel()}` };
         }
-        return { ok: true, message: `Ollama siap (${names.length} model).` };
+        return { ok: true, message: `Ollama siap di ${status.base} (${status.names.length} model).` };
       }
       if (!aiKey()) return { ok: false, message: "Isi kunci gratis dulu." };
       const url = provider === "gemini" ? `${GEMINI_BASE}/models` : "https://api.groq.com/openai/v1/models";
@@ -1103,7 +1149,7 @@ Return ONLY this JSON and nothing else:
     } catch (err) {
       console.warn("provider check failed:", err);
       return { ok: false, message: provider === "ollama"
-        ? "Ollama tidak menjawab di 127.0.0.1:11434. Jalankan `ollama serve` (dan OLLAMA_ORIGINS=*)."
+        ? "Ollama tidak bisa dihubungi. Jalankan `ollama serve` dengan OLLAMA_ORIGINS=*."
         : "Tidak bisa menghubungi penyedia AI (jaringan atau CORS)." };
     }
   }
