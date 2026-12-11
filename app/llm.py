@@ -117,26 +117,40 @@ def ollama_available() -> bool:
     return bool(_OLLAMA["up"])
 
 
-_FREELLM = {"checked": 0.0, "up": False}
+_FREELLM = {"checked": 0.0, "state": "down"}
 
 
-def freellm_available() -> bool:
-    """Probe the self-hosted FreeLLMAPI router at most once every 30 s.
+def freellm_status() -> str:
+    """Probe the self-hosted router at most once every 30 s.
 
-    Any HTTP answer means the router is up; only a dead port or a timeout means
-    it is not running, and that is the normal case for people who never set it up.
+    Returns `ok` when the key is accepted, `key` when the router is up but the
+    unified key is missing or rejected, and `down` when nothing answers. The key
+    has to be sent: `/v1/models` answers 401 without it, so an anonymous probe
+    cannot tell a working setup from a wrong `FREELLM_API_KEY`.
     """
     now = time.time()
     if now - _FREELLM["checked"] < 30:
-        return bool(_FREELLM["up"])
+        return str(_FREELLM["state"])
+    url = f"{settings.freellm_base_url.rstrip('/')}/models"
+    headers = {"Authorization": f"Bearer {settings.freellm_api_key}"} if settings.freellm_api_key else {}
+    state = "down"
     try:
         with httpx.Client(timeout=1.0) as client:
-            resp = client.get(f"{settings.freellm_base_url.rstrip('/')}/models")
-        _FREELLM["up"] = resp.status_code in {200, 401, 403}
+            resp = client.get(url, headers=headers)
+        if resp.status_code == 200:
+            state = "ok"
+        elif resp.status_code in {401, 403}:
+            state = "key"
     except Exception:  # noqa: BLE001 - a dead local port is the normal "not installed" case
-        _FREELLM["up"] = False
+        state = "down"
+    _FREELLM["state"] = state
     _FREELLM["checked"] = now
-    return bool(_FREELLM["up"])
+    return state
+
+
+def freellm_available() -> bool:
+    """Whether the router answers *and* accepts the configured key."""
+    return freellm_status() == "ok"
 
 
 _LAST_PROVIDER = {"name": ""}
@@ -152,14 +166,29 @@ def active_provider() -> str:
     return _LAST_PROVIDER["name"]
 
 
-def provider_ready() -> bool:
-    """Whether the configured provider answers right now (probe cached 30 s)."""
+def provider_state() -> str:
+    """Readiness of the configured provider: `ok`, `key` (router rejects the key) or `down`."""
     chosen = _provider()
     if chosen == "freellm":
-        return freellm_available()
+        return freellm_status()
     if chosen == "ollama":
-        return ollama_available()
-    return True
+        return "ok" if ollama_available() else "down"
+    return "ok"
+
+
+def provider_ready() -> bool:
+    """Whether the configured provider answers right now (probe cached 30 s)."""
+    return provider_state() == "ok"
+
+
+def provider_base() -> str | None:
+    """Endpoint the configured provider talks to, for error messages and tooltips."""
+    chosen = _provider()
+    if chosen == "freellm":
+        return settings.freellm_base_url
+    if chosen == "ollama":
+        return settings.ollama_base_url
+    return None
 
 
 def provider_chain() -> list[str]:
@@ -252,7 +281,16 @@ def _permanent(resp: httpx.Response) -> bool:
     return any(hint in body for hint in _PERMANENT_HINTS)
 
 
-def _busy_error(code: int | str, detail: str = "") -> ScriptError:
+def _busy_error(code: int | str, detail: str = "", provider: str = "") -> ScriptError:
+    if provider == "freellm" and code in {401, 403}:
+        dashboard = settings.freellm_base_url.rstrip("/")
+        if dashboard.endswith("/v1"):
+            dashboard = dashboard[:-3]
+        message = (f"FreeLLMAPI menolak kunci (HTTP {code}). Salin ulang unified key dari "
+                   f"dasbor {dashboard} ke FREELLM_API_KEY di .env, lalu mulai ulang server.")
+        if detail:
+            message += f" Detail: {detail[:160]}"
+        return ScriptError(message)
     hint = _BUSY_HINTS.get(code, "permintaan ke penulis naskah gagal") if isinstance(code, int) else \
         "layanan penulis naskah tidak bisa dihubungi"
     message = (f"Penulis naskah gagal: {hint}"
@@ -327,7 +365,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                         if can_switch and resp.status_code not in _KEY_STATUSES:
                             last_code, last_detail = resp.status_code, resp.text[:200]
                             break
-                        raise _busy_error(resp.status_code, resp.text)
+                        raise _busy_error(resp.status_code, resp.text, provider)
                     delay = _sleep_for(resp, attempt)
                     log.warning("llm: %s HTTP %s, retrying in %.0fs (attempt %s/%s)",
                                 model, resp.status_code, delay, attempt + 1, retries)
@@ -348,7 +386,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                                     model, resp.status_code, models[position + 1])
                         last_code, last_detail = resp.status_code, resp.text[:200]
                         break
-                    raise _busy_error(resp.status_code, resp.text)
+                    raise _busy_error(resp.status_code, resp.text, provider)
                 data = resp.json()
                 _LAST_PROVIDER["name"] = provider
                 if provider == "gemini":
@@ -367,7 +405,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                 last_code, last_detail = "", f"{type(exc).__name__}: {exc}"
                 log.warning("llm: %s transport error: %s", model, exc)
                 time.sleep(min(4 + attempt * 5, 20))
-    raise _busy_error(last_code, last_detail)
+    raise _busy_error(last_code, last_detail, provider)
 
 
 def _gemini_payload(messages: list[dict[str, str]], temperature: float,

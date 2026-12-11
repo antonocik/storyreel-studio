@@ -166,9 +166,15 @@ command. `provider_chain()` appends `LLM_FALLBACK` when set.
 
 `freellm` is the optional FreeLLMAPI router (github.com/tashfeenahmed/freellmapi):
 an OpenAI-compatible `/v1` on `127.0.0.1:3001` that fans out to dozens of free
-tiers behind one unified key. `freellm_available()` probes
-`{FREELLM_BASE_URL}/models` (cached 30 s) and any HTTP answer counts as up; a dead
-port raises at once so the chain moves on instead of burning five retries.
+tiers behind one unified key. `freellm_status()` probes
+`{FREELLM_BASE_URL}/models` (cached 30 s) *with* the unified key and returns
+`ok` (200), `key` (401/403: router up, `FREELLM_API_KEY` missing or rejected) or
+`down` (nothing answers). The key has to be sent, because `/v1/models` answers 401
+anonymously and an unauthenticated probe cannot tell a working setup from a wrong
+key. `/api/options` exposes that state as `llm_state`, and the UI turns the Naskah
+and Gambar badges red with a hint instead of failing later at script time.
+`freellm_available()` is just `status == "ok"`, and a dead port raises at once so
+the chain moves on instead of burning five retries.
 `FREELLM_MODEL=kilo-auto/free` is the default because it is the routed id that
 keeps answering; the `auto:*` aliases can land on guard models that reject a plain
 chat request, and `kilo-auto/free` upstream reports itself as

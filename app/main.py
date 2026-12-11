@@ -130,6 +130,8 @@ async def index() -> FileResponse:
 
 @app.get("/api/options")
 async def options() -> dict[str, Any]:
+    # The router probe is a blocking socket call; keep it off the event loop.
+    state = await run_in_threadpool(llm.provider_state)
     return {
         "voices": VOICES,
         "languages": LANGUAGES,
@@ -140,7 +142,9 @@ async def options() -> dict[str, Any]:
             "llm_active": llm.active_provider() or None,
             "llm_fallback": settings.llm_fallback or None,
             "llm_model": llm.model_name(),
-            "llm_ready": llm.provider_ready(),
+            "llm_state": state,
+            "llm_ready": state == "ok",
+            "llm_base": llm.provider_base(),
             "image": images.provider_name(),
             "image_model": images.model_name(),
             "tts": "edge-tts",

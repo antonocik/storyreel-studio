@@ -83,12 +83,18 @@ async function loadOptions() {
   const llmLabel = [name(p.llm_active || p.llm), p.llm_model].filter(Boolean).join(" · ");
   const imageLabel = [name(p.image), p.image === "freellm" ? "" : p.image_model]
     .filter(Boolean).join(" · ");
-  const llmTitle = p.llm_ready === false
-    ? `Router ${p.llm} tidak menjawab. Jalankan routernya lalu muat ulang.`
-    : `Naskah: ${p.llm}${p.llm_model ? ` (${p.llm_model})` : ""}${p.llm_fallback ? ` · fallback ${p.llm_fallback}` : ""}`;
+  const llmTitle = p.llm_state === "key"
+    ? `Kunci ${name(p.llm)} ditolak. Salin ulang unified key dari dasbor router ke FREELLM_API_KEY.`
+    : p.llm_state === "down"
+      ? `Router ${name(p.llm)} tidak menjawab di ${p.llm_base || "alamat yang diset"}. Jalankan routernya lalu muat ulang.`
+      : `Naskah: ${p.llm}${p.llm_model ? ` (${p.llm_model})` : ""}${p.llm_fallback ? ` · fallback ${p.llm_fallback}` : ""}`;
+  const imageWarn = p.image === "freellm" && p.llm_state !== "ok";
+  const imageTitle = imageWarn
+    ? `Router ${name(p.image)} sedang bermasalah; babak akan memakai latar sinematik lokal.`
+    : `Gambar: ${p.image}${p.image_model ? ` (${p.image_model})` : ""}`;
   $("providerBadges").innerHTML = [
     `<span class="badge${p.llm_ready === false ? " warn" : ""}" title="${llmTitle}">Naskah <b>${llmLabel}</b></span>`,
-    `<span class="badge" title="Gambar: ${p.image}${p.image_model ? ` (${p.image_model})` : ""}">Gambar <b>${imageLabel}</b></span>`,
+    `<span class="badge${imageWarn ? " warn" : ""}" title="${imageTitle}">Gambar <b>${imageLabel}</b></span>`,
     `<span class="badge">Suara <b>edge-tts</b></span>`,
     `<span class="badge">Render <b>ffmpeg</b></span>`,
   ].join("");
