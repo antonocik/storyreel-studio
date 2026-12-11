@@ -23,36 +23,25 @@
   ],
   "models": [
     {
-      "platform": "custom",
-      "modelId": "qwen2.5:14b",
-      "endpoint": "http://127.0.0.1:11434/v1",
-      "displayName": "Qwen2.5 14B (Ollama)",
+      "platform": "kilo",
+      "modelId": "kilo-auto/free",
+      "displayName": "Kilo Auto Free",
       "fallbackEnabled": true
     },
     {
-      "platform": "custom",
-      "modelId": "qwen2.5:7b",
-      "endpoint": "http://127.0.0.1:11434/v1",
-      "displayName": "Qwen2.5 7B (Ollama)",
+      "platform": "ovh",
+      "modelId": "gpt-oss-20b",
+      "displayName": "GPT-OSS 20B (OVH)",
+      "fallbackEnabled": true
+    },
+    {
+      "platform": "ovh",
+      "modelId": "gpt-oss-120b",
+      "displayName": "GPT-OSS 120B (OVH)",
       "fallbackEnabled": true
     }
   ],
-  "fallback": [
-    {
-      "platform": "custom",
-      "modelId": "qwen2.5:14b",
-      "endpoint": "http://127.0.0.1:11434/v1",
-      "priority": 1,
-      "enabled": true
-    },
-    {
-      "platform": "custom",
-      "modelId": "qwen2.5:7b",
-      "endpoint": "http://127.0.0.1:11434/v1",
-      "priority": 2,
-      "enabled": true
-    }
-  ],
+  "fallback": [],
   "routing": {
     "strategy": "priority"
   }

@@ -199,6 +199,19 @@
     color: var(--ink); border-color: var(--accent-line);
     background: var(--accent-soft);
   }
+  .model-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+  .model-chips .chip { font-size: 11px; padding: 4px 10px; }
+  .ai-status {
+    display: flex; align-items: center; gap: 8px; margin: 10px 0 0;
+    font-size: 11.5px; color: var(--ink-faint); line-height: 1.5;
+  }
+  .ai-status .dot {
+    width: 7px; height: 7px; border-radius: 50%; flex: none;
+    background: var(--ink-faint); transition: background 0.2s, box-shadow 0.2s;
+  }
+  .ai-status.ok .dot { background: var(--green); box-shadow: 0 0 9px rgba(74, 222, 128, 0.55); }
+  .ai-status.warn .dot { background: var(--accent); box-shadow: 0 0 9px rgba(245, 165, 36, 0.5); }
+  .ai-status.bad .dot { background: var(--red); box-shadow: 0 0 9px rgba(248, 113, 113, 0.5); }
 
   /* ── Buttons ─────────────────────────────────────────────── */
   .actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
@@ -477,8 +490,12 @@
             <option value="procedural">Prosedural (gratis, tanpa jaringan)</option>
           </select>
         </label>
+        <div class="ai-status" id="mediaStatus">
+          <span class="dot"></span>
+          <span id="mediaStatusText">Menunggu pilihan penyedia naskah…</span>
+        </div>
         <p class="field-note" id="mediaNote">Latar mengikuti penyedia naskah: FreeLLMAPI lewat <code>/v1/images/generations</code>, Gemini lewat model gambarnya. Babak yang gagal tetap memakai latar prosedural, jadi video tidak pernah batal.</p>
-        <button class="ghost" id="prepMedia" type="button" class="mt-sm">Siapkan latar sekarang</button>
+        <button class="ghost mt-sm" id="prepMedia" type="button">Siapkan latar sekarang</button>
       </div>
     </details>
 
@@ -497,8 +514,19 @@
           </label>
           <label class="field" id="modelField">
             <span>Model</span>
-            <input type="text" id="model" value="auto" spellcheck="false">
+            <input type="text" id="model" value="kilo-auto/free" list="modelOptions" spellcheck="false" autocomplete="off">
+            <datalist id="modelOptions"></datalist>
           </label>
+        </div>
+        <div class="model-chips" id="modelChips">
+          <button class="chip" type="button" data-model="kilo-auto/free">kilo-auto/free</button>
+          <button class="chip" type="button" data-model="auto:smart">auto:smart</button>
+          <button class="chip" type="button" data-model="auto:fast">auto:fast</button>
+          <button class="chip" type="button" data-model="auto">auto</button>
+        </div>
+        <div class="ai-status" id="llmStatus">
+          <span class="dot"></span>
+          <span id="llmStatusText">Router belum diperiksa.</span>
         </div>
         <label class="field" id="baseField">
           <span>Alamat router</span>
@@ -957,7 +985,13 @@
       body: JSON.stringify({ model: "auto", prompt: visualPrompt(scene), response_format: "b64_json" }),
     });
     const payload = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(describeError(res.status, payload));
+    if (!res.ok) {
+      const detail = String(payload?.error?.message || "");
+      if (/image providers failed/i.test(detail)) {
+        throw new Error("router tidak mendapat gambar dari penyedia gambarnya (kuota Pollinations habis atau ditolak). Pilih Prosedural atau Gemini.");
+      }
+      throw new Error(describeError(res.status, payload));
+    }
     const item = (payload?.data || [])[0] || {};
     const src = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
     if (!src) throw new Error("FreeLLMAPI tidak mengembalikan gambar.");
@@ -965,6 +999,8 @@
     img.crossOrigin = "anonymous";
     img.src = src;
     await img.decode();
+    img.dataset.routerModel = payload?.model || item.model || "";
+    img.dataset.routerProvider = payload?.provider || "";
     return img;
   }
 
@@ -980,15 +1016,30 @@
   const MEDIA_NOTES = {
     procedural: "Prosedural menggambar sendiri di canvas: selalu jalan, tanpa jaringan dan tanpa kunci.",
     gemini: "Gambar AI Gemini memakai kunci yang sama dengan penulis naskah; babak yang gagal kembali ke latar prosedural.",
-    freellm: "FreeLLMAPI menggambar lewat /v1/images/generations dan menyatukan kuota gambar gratis dari banyak provider; babak yang gagal kembali ke latar prosedural.",
+    freellm: "FreeLLMAPI menggambar lewat /v1/images/generations: router meneruskan ke model gambar gratis yang tersedia (misalnya Sana lewat Pollinations). Kuotanya terbatas, jadi babak yang ditolak tetap memakai latar prosedural.",
   };
 
   function refreshMediaNote() {
     const note = $("#mediaNote");
     if (!note) return;
     const source = mediaSource();
+    const mode = $("#mediaMode").value;
     const label = { procedural: "prosedural", gemini: "Gemini", freellm: "FreeLLMAPI" }[source] || source;
     note.textContent = `${MEDIA_NOTES[source] || ""} Sumber aktif sekarang: ${label}.`;
+    const box = $("#mediaStatus");
+    const text = $("#mediaStatusText");
+    if (!box || !text) return;
+    const follows = mode === "auto" ? " · mengikuti penulis naskah" : "";
+    if (source === "freellm") {
+      box.className = `ai-status ${aiKey() ? "ok" : "warn"}`;
+      text.textContent = `Gambar lewat ${llmBase()}${follows}${aiKey() ? "" : " · unified key belum diisi"}.`;
+    } else if (source === "gemini") {
+      box.className = `ai-status ${aiKey() ? "ok" : "warn"}`;
+      text.textContent = `Gambar lewat Gemini${follows}${aiKey() ? "" : " · kunci Gemini belum diisi"}.`;
+    } else {
+      box.className = "ai-status ok";
+      text.textContent = `Latar digambar di canvas, tanpa jaringan${follows}.`;
+    }
   }
 
   async function prepareMedia(token) {
@@ -997,6 +1048,9 @@
     if (source === "gemini" && !aiKey()) { toast("Latar Gemini butuh kunci Gemini; memakai latar prosedural."); return; }
     const label = source === "gemini" ? "Gemini" : "FreeLLMAPI";
     let failures = 0;
+    let drawn = 0;
+    let backend = "";
+    let lastError = "";
     for (let i = 0; i < state.scenes.length; i++) {
       if (token !== state.token) return;
       const scene = state.scenes[i];
@@ -1004,16 +1058,32 @@
       $("#status").textContent = `Menggambar latar ${i + 1}/${state.scenes.length} (${label})…`;
       try {
         scene.image = source === "gemini" ? await geminiImage(scene) : await freellmImage(scene);
+        drawn += 1;
+        backend = scene.image.dataset.routerModel
+          ? `${scene.image.dataset.routerModel}${scene.image.dataset.routerProvider ? ` · ${scene.image.dataset.routerProvider}` : ""}`
+          : backend;
       } catch (err) {
         console.warn(`latar ${i} gagal:`, err);
         failures += 1;
+        lastError = String(err.message || err).slice(0, 140);
         $("#status").textContent = `Latar ${i + 1} gagal (${err.message}); memakai prosedural.`;
       }
     }
     if (token !== state.token) return;
     $("#status").textContent = failures
-      ? `Latar AI siap untuk ${state.scenes.length - failures} babak, ${failures} memakai prosedural.`
-      : "Latar AI siap.";
+      ? `Latar AI siap untuk ${drawn} babak, ${failures} memakai prosedural.`
+      : `Latar AI siap${backend ? ` (${backend})` : ""}.`;
+    const note = $("#mediaNote");
+    if (note) {
+      note.textContent = failures
+        ? `${MEDIA_NOTES[source]} ${drawn} babak memakai gambar AI, ${failures} jatuh ke prosedural. Penyebab terakhir: ${lastError}`
+        : `${MEDIA_NOTES[source]} ${drawn} babak memakai gambar AI${backend ? ` (${backend})` : ""}.`;
+    }
+    const pill = $("#mediaStatus");
+    if (pill && failures) {
+      pill.className = "ai-status warn";
+      $("#mediaStatusText").textContent = `${drawn} dari ${drawn + failures} babak dapat gambar AI · sisanya prosedural. Pilih Prosedural atau Gemini bila penyedia gambar terus menolak.`;
+    }
   }
 
   function drawCover(src, zoom) {
@@ -1242,7 +1312,7 @@ Return ONLY this JSON and nothing else:
   const PROVIDERS = {
     freellm: {
       label: "FreeLLMAPI",
-      model: "auto",
+      model: "kilo-auto/free",
       needsKey: true,
       needsBase: true,
       placeholder: "freellmapi-… (unified key dari dasbor)",
@@ -1278,6 +1348,9 @@ Return ONLY this JSON and nothing else:
   const aiModel = () => $("#model").value.trim() || aiConfig().model;
   const llmBase = () => ($("#llmBase").value.trim() || FREELLM_DEFAULT).replace(/\/+$/, "");
 
+  let lastProvider = "freellm";
+  let llmModels = [];
+
   function syncProviderFields() {
     const cfg = aiConfig();
     $("#keyField").hidden = !cfg.needsKey;
@@ -1286,17 +1359,60 @@ Return ONLY this JSON and nothing else:
     $("#freellmHelp").hidden = aiProvider() !== "freellm";
     $("#providerNote").textContent = cfg.note;
     $("#apiKey").placeholder = cfg.placeholder;
-    if (!aiModel() || Object.values(PROVIDERS).some((item) => item.model === aiModel())) {
-      $("#model").value = cfg.model;
-    }
+    const previous = PROVIDERS[lastProvider];
+    const current = $("#model").value.trim();
+    if (!current || (previous && current === previous.model)) $("#model").value = cfg.model;
+    lastProvider = aiProvider();
+    $("#modelChips").hidden = aiProvider() !== "freellm";
     refreshMediaNote();
     refreshLlmBadge();
+    refreshProviderStatus();
+  }
+
+  function populateModels(names) {
+    llmModels = Array.isArray(names) ? names : [];
+    const list = $("#modelOptions");
+    if (list) {
+      list.innerHTML = "";
+      llmModels.slice(0, 500).forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        list.appendChild(option);
+      });
+    }
+    refreshProviderStatus();
+  }
+
+  function refreshProviderStatus() {
+    const box = $("#llmStatus");
+    const text = $("#llmStatusText");
+    if (!box || !text) return;
+    const provider = aiProvider();
+    if (provider !== "freellm") {
+      box.className = "ai-status";
+      text.textContent = provider === "ollama"
+        ? "Tanpa kunci · berjalan di komputer Anda."
+        : `Kunci ${aiConfig().label} dikirim langsung dari browser, tidak lewat server lain.`;
+      return;
+    }
+    if (!aiKey()) {
+      box.className = "ai-status warn";
+      text.textContent = `Belum ada unified key · router ${llmBase()} belum dipakai.`;
+      return;
+    }
+    if (llmModels.length) {
+      box.className = "ai-status ok";
+      text.textContent = `Router aktif · ${llmModels.length} model terbaca · ${llmBase()}`;
+      return;
+    }
+    box.className = "ai-status";
+    text.textContent = `Tekan "Tes koneksi" untuk membaca daftar model di ${llmBase()}.`;
   }
 
   function saveKey() {
     try {
       const key = aiKey();
-      const payload = { key, provider: aiProvider(), base: llmBase() };
+      const payload = { key, provider: aiProvider(), base: llmBase(), model: aiModel() };
       if ($("#remember").checked && (key || aiConfig().needsBase)) localStorage.setItem("srs.ai", JSON.stringify(payload));
       else localStorage.removeItem("srs.ai");
     } catch (err) { /* storage can be blocked */ }
@@ -1383,16 +1499,19 @@ Return ONLY this JSON and nothing else:
   }
 
   async function askOpenAICompatible(base, key, system, prompt) {
+    const body = {
+      model: aiModel(),
+      temperature: 0.9,
+      messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+    };
+    // The router refuses models that drop response_format, so it is only sent to
+    // providers that honour it; the JSON is extracted from the text either way.
+    if (aiProvider() !== "freellm") body.response_format = { type: "json_object" };
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: key ? { "Content-Type": "application/json", Authorization: `Bearer ${key}` }
                    : { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: aiModel(),
-        temperature: 0.9,
-        response_format: { type: "json_object" },
-        messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-      }),
+      body: JSON.stringify(body),
     });
     const payload = await res.json().catch(() => null);
     if (!res.ok) throw new Error(describeError(res.status, payload));
@@ -1417,6 +1536,7 @@ Return ONLY this JSON and nothing else:
         $("#freellmHelp").hidden = false;
         throw new Error(`FreeLLMAPI tidak bisa dihubungi di ${status.base}. Jalankan routernya lebih dulu, atau ubah Alamat router di panel penulis.`);
       }
+      populateModels(status.names);
       return askOpenAICompatible(status.base, aiKey(), system, prompt);
     }
     const status = await ollamaStatus();
@@ -1444,7 +1564,8 @@ Return ONLY this JSON and nothing else:
         if (status.state !== "ok") {
           return { ok: false, message: `FreeLLMAPI tidak bisa dihubungi di ${status.base}. Jalankan routernya lebih dulu (petunjuknya sudah dibuka di panel ini).` };
         }
-        return { ok: true, message: `FreeLLMAPI siap di ${status.base} (${status.names.length} model gratis). Model auto memilih yang kuotanya masih tersisa.` };
+        populateModels(status.names);
+        return { ok: true, message: `FreeLLMAPI siap di ${status.base} (${status.names.length} model gratis). Model auto:smart memilih yang kuotanya masih tersisa.` };
       }
       if (provider === "ollama") {
         const status = await ollamaStatus();
@@ -1739,21 +1860,44 @@ Return ONLY this JSON and nothing else:
         $("#llmProvider").value = saved.provider;
         if (saved.key) { $("#apiKey").value = saved.key; $("#remember").checked = true; }
         if (saved.base) $("#llmBase").value = saved.base;
+        if (saved.model) $("#model").value = saved.model;
       }
     } catch (err) { /* storage can be blocked */ }
     syncProviderFields();
+    const probeRouter = () => {
+      if (aiProvider() !== "freellm") return;
+      freellmStatus().then((status) => {
+        if (status.state === "ok") populateModels(status.names);
+        else refreshProviderStatus();
+      });
+    };
     if (!localStorage.getItem("srs.ai")) {
       freellmStatus().then((status) => {
         if (status.state !== "ok") return;
         $("#llmProvider").value = "freellm";
         syncProviderFields();
+        populateModels(status.names);
         toast(`FreeLLMAPI terdeteksi di ${status.base}.`);
       });
+    } else {
+      probeRouter();
     }
+
+    $("#modelChips").addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-model]");
+      if (!chip) return;
+      $("#model").value = chip.dataset.model;
+      refreshLlmBadge();
+      saveKey();
+    });
 
     $("#llmProvider").addEventListener("change", syncProviderFields);
     $("#model").addEventListener("input", refreshLlmBadge);
-    $("#apiKey").addEventListener("input", refreshLlmBadge);
+    $("#apiKey").addEventListener("input", () => {
+      refreshLlmBadge();
+      refreshProviderStatus();
+      refreshMediaNote();
+    });
     $("#remember").addEventListener("change", saveKey);
     $("#offline").addEventListener("click", useOfflineStory);
     $("#testKey").addEventListener("click", async () => {
