@@ -204,15 +204,25 @@ Web Speech narration synced through `onboundary`, a WebAudio pad, and a
 MediaRecorder `.webm` export (music + subtitles only, since browser TTS audio
 cannot be captured).
 
-Story text comes from one of three free backends chosen in the panel:
-Gemini (`generateContent` with `responseMimeType: json_object`, key in
+Story text comes from one of four free backends chosen in the panel:
+FreeLLMAPI (`http://127.0.0.1:3001/v1`, OpenAI-compatible, unified key, model
+`auto`), Gemini (`generateContent` with `responseMimeType: json_object`, key in
 `x-goog-api-key`), Groq (OpenAI-compatible), or a local Ollama
 (`http://127.0.0.1:11434/v1`, no key — needs `OLLAMA_ORIGINS=*` so the page's origin
-is allowed). All three answer CORS preflights, so the request goes straight from the
-browser. Keys live in `localStorage` only with the "ingat" checkbox. Backgrounds are
-procedural canvas art by default; "Gambar AI · Gemini" reuses the same key through
-`gemini-2.5-flash-image` and falls back per scene. Without a usable key the page
-offers the local sample story.
+is allowed). All four answer CORS preflights, so the request goes straight from the
+browser. Keys live in `localStorage` only with the "ingat" checkbox.
+
+`mediaSource()` keeps the two panels in step: "Ikuti penulis naskah" (the default)
+resolves to the writer's provider, so FreeLLMAPI writes the script and FreeLLMAPI
+(`POST /v1/images/generations`, `response_format: b64_json`) draws the backgrounds,
+Gemini does both through `gemini-2.5-flash-image`, and Groq/Ollama fall back to
+procedural canvas art. A failed scene keeps procedural art instead of aborting the
+run. Without a usable key the page offers the local sample story.
+
+The router only accepts the page's origin when it is listed in `DASHBOARD_ORIGINS`,
+and Chrome asks for local-network access before a public page may reach
+`127.0.0.1`; the panel's help `<details>` spells both out. The Python app has
+neither problem because the server calls the router.
 
 Pages config: source `main` → `/docs`, legacy build, `docs/.nojekyll` present.
 Changing the source path needs `POST /repos/{owner}/{repo}/pages/builds` to make

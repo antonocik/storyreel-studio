@@ -471,11 +471,13 @@
         <label class="field">
           <span>Sumber latar</span>
           <select id="mediaMode">
-            <option value="procedural" selected>Prosedural (gratis, tanpa kunci)</option>
-            <option value="gemini">Gambar AI · Gemini (pakai kunci gratis di atas)</option>
+            <option value="auto" selected>Ikuti penulis naskah (disarankan)</option>
+            <option value="freellm">Gambar AI · FreeLLMAPI</option>
+            <option value="gemini">Gambar AI · Gemini</option>
+            <option value="procedural">Prosedural (gratis, tanpa jaringan)</option>
           </select>
         </label>
-        <p class="field-note">Prosedural menggambar sendiri di canvas: selalu jalan, tanpa jaringan. Gambar AI memakai kunci Gemini yang sama dengan penulis naskah; bila kuota habis, babak itu kembali ke latar prosedural.</p>
+        <p class="field-note" id="mediaNote">Latar mengikuti penyedia naskah: FreeLLMAPI lewat <code>/v1/images/generations</code>, Gemini lewat model gambarnya. Babak yang gagal tetap memakai latar prosedural, jadi video tidak pernah batal.</p>
         <button class="ghost" id="prepMedia" type="button" class="mt-sm">Siapkan latar sekarang</button>
       </div>
     </details>
@@ -487,22 +489,40 @@
           <label class="field">
             <span>Penyedia gratis</span>
             <select id="llmProvider">
-              <option value="gemini" selected>Gemini · kuota gratis Google</option>
+              <option value="freellm" selected>FreeLLMAPI · router lokal</option>
+              <option value="gemini">Gemini · kuota gratis Google</option>
               <option value="groq">Groq · kuota gratis</option>
               <option value="ollama">Ollama lokal · tanpa kunci</option>
             </select>
           </label>
           <label class="field" id="modelField">
             <span>Model</span>
-            <input type="text" id="model" value="gemini-3.5-flash" spellcheck="false">
+            <input type="text" id="model" value="auto" spellcheck="false">
           </label>
         </div>
+        <label class="field" id="baseField">
+          <span>Alamat router</span>
+          <input type="url" id="llmBase" value="http://127.0.0.1:3001/v1" spellcheck="false" autocomplete="off">
+        </label>
         <label class="field" id="keyField">
           <span>API key gratis</span>
-          <input type="password" id="apiKey" placeholder="kunci dari aistudio.google.com/apikey" autocomplete="off" spellcheck="false">
+          <input type="password" id="apiKey" placeholder="freellmapi-… (unified key dari dasbor)" autocomplete="off" spellcheck="false">
         </label>
-        <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci di browser ini</span></label>
-        <p class="field-note" id="providerNote">Gemini punya kuota gratis tanpa kartu kredit (aistudio.google.com/apikey). Kunci dikirim langsung dari browser ke Google, tidak lewat server mana pun. Ollama lokal tidak butuh kunci sama sekali, cukup <code>ollama serve</code>.</p>
+        <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci & alamat di browser ini</span></label>
+        <p class="field-note" id="providerNote">FreeLLMAPI menggabungkan puluhan kuota gratis di balik satu endpoint OpenAI-compatible. Jalankan routernya, isi kunci provider di dasbornya, lalu tempel unified key di sini; model <code>auto</code> memilih model yang kuotanya masih tersisa.</p>
+        <details id="freellmHelp">
+          <summary>FreeLLMAPI belum tersambung? Buka empat penyebab dan solusinya</summary>
+          <div class="field-note">
+            <p><b>1. Router belum jalan.</b> Pasang sekali saja (butuh Docker), lalu biarkan kontainernya hidup:</p>
+            <p><code>curl -fsSL https://freellmapi.co/install.sh | bash</code></p>
+            <p>Dasbor terbuka di <code>http://localhost:3001</code>. Di halaman <b>Keys</b>, isi kunci provider gratis (Google, Groq, Cerebras, Mistral, OpenRouter, …) dan salin <b>unified key</b> dari header halaman itu.</p>
+            <p><b>2. Router menolak halaman ini (CORS).</b> Bawaan FreeLLMAPI hanya mengizinkan origin dasbornya. Tambahkan origin halaman ini ke <code>.env</code> router, lalu jalankan ulang:</p>
+            <p><code>DASHBOARD_ORIGINS=https://antonocik.github.io</code> lalu <code>docker compose up -d</code></p>
+            <p><b>3. Alamat router berbeda.</b> Kalau port 3001 sudah dipakai, ubah <b>Alamat router</b> di atas mengikuti alamat yang dicetak kontainer, misalnya <code>http://127.0.0.1:3002/v1</code>.</p>
+            <p><b>4. Browser memblokir akses jaringan lokal.</b> Chrome versi baru meminta izin sebelum halaman internet menyentuh <code>127.0.0.1</code>. Klik ikon di kiri address bar, izinkan akses jaringan lokal, lalu muat ulang halaman ini.</p>
+            <p>Paling praktis: jalankan aplikasi penuh di komputer Anda (<code>http://localhost:12000</code>). Di sana router dipanggil oleh server, jadi tidak ada CORS atau izin jaringan lokal sama sekali.</p>
+          </div>
+        </details>
         <details id="ollamaHelp" hidden>
           <summary>Ollama tidak tersambung? Buka tiga penyebab dan solusinya</summary>
           <div class="field-note">
@@ -516,7 +536,7 @@
             <p>Paling praktis: jalankan aplikasi penuh di komputer Anda (<code>http://localhost:12000</code>). Di sana Ollama dipanggil oleh server, jadi tidak ada CORS atau izin jaringan lokal sama sekali.</p>
           </div>
         </details>
-        <button class="ghost" id="testKey" type="button" class="mt-sm">Tes kunci</button>
+        <button class="ghost" id="testKey" type="button" class="mt-sm">Tes koneksi</button>
       </div>
     </details>
 
@@ -525,7 +545,7 @@
       <button class="ghost" id="demo">Isi contoh</button>
       <button class="ghost" id="offline" hidden>Pakai cerita contoh</button>
     </div>
-    <p class="hint" id="status">Naskah dibuat oleh AI gratis: Gemini, Groq, atau Ollama lokal.</p>
+    <p class="hint" id="status">Naskah dibuat oleh AI gratis: FreeLLMAPI, Gemini, Groq, atau Ollama lokal.</p>
   </section>
 
   <section class="panel">
@@ -927,23 +947,73 @@
     return img;
   }
 
+  async function freellmImage(scene) {
+    const base = llmBase();
+    const headers = { "Content-Type": "application/json" };
+    if (aiKey()) headers.Authorization = `Bearer ${aiKey()}`;
+    const res = await fetch(`${base}/images/generations`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ model: "auto", prompt: visualPrompt(scene), response_format: "b64_json" }),
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(describeError(res.status, payload));
+    const item = (payload?.data || [])[0] || {};
+    const src = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
+    if (!src) throw new Error("FreeLLMAPI tidak mengembalikan gambar.");
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = src;
+    await img.decode();
+    return img;
+  }
+
+  // "auto" means the background follows whoever writes the script, so the two
+  // panels cannot drift apart: pick FreeLLMAPI, get FreeLLMAPI images.
+  function mediaSource() {
+    const mode = $("#mediaMode").value;
+    if (mode !== "auto") return mode;
+    const provider = aiProvider();
+    return provider === "freellm" || provider === "gemini" ? provider : "procedural";
+  }
+
+  const MEDIA_NOTES = {
+    procedural: "Prosedural menggambar sendiri di canvas: selalu jalan, tanpa jaringan dan tanpa kunci.",
+    gemini: "Gambar AI Gemini memakai kunci yang sama dengan penulis naskah; babak yang gagal kembali ke latar prosedural.",
+    freellm: "FreeLLMAPI menggambar lewat /v1/images/generations dan menyatukan kuota gambar gratis dari banyak provider; babak yang gagal kembali ke latar prosedural.",
+  };
+
+  function refreshMediaNote() {
+    const note = $("#mediaNote");
+    if (!note) return;
+    const source = mediaSource();
+    const label = { procedural: "prosedural", gemini: "Gemini", freellm: "FreeLLMAPI" }[source] || source;
+    note.textContent = `${MEDIA_NOTES[source] || ""} Sumber aktif sekarang: ${label}.`;
+  }
+
   async function prepareMedia(token) {
-    if ($("#mediaMode").value !== "gemini" || !state.scenes.length) return;
-    if (!aiKey()) { toast("Latar AI butuh kunci Gemini; memakai latar prosedural."); return; }
+    const source = mediaSource();
+    if (source === "procedural" || !state.scenes.length) return;
+    if (source === "gemini" && !aiKey()) { toast("Latar Gemini butuh kunci Gemini; memakai latar prosedural."); return; }
+    const label = source === "gemini" ? "Gemini" : "FreeLLMAPI";
+    let failures = 0;
     for (let i = 0; i < state.scenes.length; i++) {
       if (token !== state.token) return;
       const scene = state.scenes[i];
       if (scene.image) continue;
-      $("#status").textContent = `Menggambar latar ${i + 1}/${state.scenes.length}…`;
+      $("#status").textContent = `Menggambar latar ${i + 1}/${state.scenes.length} (${label})…`;
       try {
-        scene.image = await geminiImage(scene);
+        scene.image = source === "gemini" ? await geminiImage(scene) : await freellmImage(scene);
       } catch (err) {
         console.warn(`latar ${i} gagal:`, err);
-        $("#status").textContent = `Latar ${i + 1} gagal (${err.message}), memakai prosedural.`;
-        return;
+        failures += 1;
+        $("#status").textContent = `Latar ${i + 1} gagal (${err.message}); memakai prosedural.`;
       }
     }
-    if (token === state.token) $("#status").textContent = "Latar AI siap.";
+    if (token !== state.token) return;
+    $("#status").textContent = failures
+      ? `Latar AI siap untuk ${state.scenes.length - failures} babak, ${failures} memakai prosedural.`
+      : "Latar AI siap.";
   }
 
   function drawCover(src, zoom) {
@@ -1085,7 +1155,7 @@
     $("#play").disabled = true;
     $("#stop").disabled = false;
 
-    if ($("#mediaMode").value !== "procedural") {
+    if (mediaSource() !== "procedural") {
       $("#status").textContent = "Menyiapkan latar AI…";
       await prepareMedia(token);
       if (token !== state.token) return;
@@ -1170,6 +1240,14 @@ Return ONLY this JSON and nothing else:
   const SYSTEM_PROMPT = "You are a screenwriter for a story-recap YouTube channel. You answer with one JSON object and nothing else.";
 
   const PROVIDERS = {
+    freellm: {
+      label: "FreeLLMAPI",
+      model: "auto",
+      needsKey: true,
+      needsBase: true,
+      placeholder: "freellmapi-… (unified key dari dasbor)",
+      note: "FreeLLMAPI (github.com/tashfeenahmed/freellmapi) menyatukan puluhan kuota gratis — Google, Groq, Cerebras, Mistral, OpenRouter, Cloudflare — di balik satu endpoint OpenAI-compatible. Kunci hanya dikirim ke router di komputer Anda, bukan ke pihak lain.",
+    },
     gemini: {
       label: "Gemini",
       model: "gemini-3.5-flash",
@@ -1193,27 +1271,33 @@ Return ONLY this JSON and nothing else:
     },
   };
 
+  const FREELLM_DEFAULT = "http://127.0.0.1:3001/v1";
   const aiProvider = () => $("#llmProvider").value;
   const aiConfig = () => PROVIDERS[aiProvider()] || PROVIDERS.gemini;
   const aiKey = () => $("#apiKey").value.trim();
   const aiModel = () => $("#model").value.trim() || aiConfig().model;
+  const llmBase = () => ($("#llmBase").value.trim() || FREELLM_DEFAULT).replace(/\/+$/, "");
 
   function syncProviderFields() {
     const cfg = aiConfig();
     $("#keyField").hidden = !cfg.needsKey;
-    $("#testKey").hidden = !cfg.needsKey;
+    $("#baseField").hidden = !cfg.needsBase;
+    $("#testKey").hidden = !(cfg.needsKey || cfg.needsBase);
+    $("#freellmHelp").hidden = aiProvider() !== "freellm";
     $("#providerNote").textContent = cfg.note;
     $("#apiKey").placeholder = cfg.placeholder;
     if (!aiModel() || Object.values(PROVIDERS).some((item) => item.model === aiModel())) {
       $("#model").value = cfg.model;
     }
+    refreshMediaNote();
     refreshLlmBadge();
   }
 
   function saveKey() {
     try {
       const key = aiKey();
-      if ($("#remember").checked && key) localStorage.setItem("srs.ai", JSON.stringify({ key, provider: aiProvider() }));
+      const payload = { key, provider: aiProvider(), base: llmBase() };
+      if ($("#remember").checked && (key || aiConfig().needsBase)) localStorage.setItem("srs.ai", JSON.stringify(payload));
       else localStorage.removeItem("srs.ai");
     } catch (err) { /* storage can be blocked */ }
   }
@@ -1221,7 +1305,9 @@ Return ONLY this JSON and nothing else:
   function refreshLlmBadge() {
     const cfg = aiConfig();
     $("#llmBadge").textContent = `${cfg.label.toLowerCase()} · ${aiModel()}`;
-    $("#llmBadge").title = cfg.needsKey && !aiKey() ? "Isi kunci gratis untuk mulai menulis" : cfg.note;
+    $("#llmBadge").title = cfg.needsKey && !aiKey()
+      ? `Isi ${cfg.needsBase ? "unified key FreeLLMAPI" : "kunci gratis"} untuk mulai menulis`
+      : `${cfg.note}${cfg.needsBase ? ` Router: ${llmBase()}` : ""}`;
   }
 
   function describeError(status, payload) {
@@ -1238,6 +1324,26 @@ Return ONLY this JSON and nothing else:
 
   // A blocked CORS request rejects like a dead server, so a no-cors probe is
   // what separates "not running" from "running but refusing this origin".
+  async function freellmStatus() {
+    const base = llmBase();
+    const headers = aiKey() ? { Authorization: `Bearer ${aiKey()}` } : {};
+    try {
+      const res = await fetch(`${base}/models`, { cache: "no-store", headers });
+      const payload = await res.json().catch(() => null);
+      if (res.ok) return { state: "ok", base, names: (payload?.data || []).map((item) => item.id || item) };
+      if (res.status === 401 || res.status === 403) return { state: "key", base, names: [] };
+    } catch (err) {
+      console.warn("freellm probe failed:", base, err);
+    }
+    try {
+      await fetch(`${base}/models`, { mode: "no-cors", cache: "no-store" });
+      return { state: "cors", base, names: [] };
+    } catch (err) {
+      console.warn("freellm no-cors probe failed:", base, err);
+    }
+    return { state: "down", base, names: [] };
+  }
+
   async function ollamaStatus() {
     for (const base of OLLAMA_BASES) {
       try {
@@ -1297,6 +1403,22 @@ Return ONLY this JSON and nothing else:
     const provider = aiProvider();
     if (provider === "gemini") return askGemini(system, prompt);
     if (provider === "groq") return askOpenAICompatible("https://api.groq.com/openai/v1", aiKey(), system, prompt);
+    if (provider === "freellm") {
+      const status = await freellmStatus();
+      if (status.state === "cors") {
+        $("#freellmHelp").hidden = false;
+        throw new Error(`Router FreeLLMAPI menjawab di ${status.base}, tetapi menolak halaman ini (CORS). Tambahkan origin halaman ini ke DASHBOARD_ORIGINS — lihat petunjuk di panel penulis.`);
+      }
+      if (status.state === "key") {
+        $("#freellmHelp").hidden = false;
+        throw new Error("Unified key FreeLLMAPI ditolak router (401/403). Salin ulang dari halaman Keys.");
+      }
+      if (status.state !== "ok") {
+        $("#freellmHelp").hidden = false;
+        throw new Error(`FreeLLMAPI tidak bisa dihubungi di ${status.base}. Jalankan routernya lebih dulu, atau ubah Alamat router di panel penulis.`);
+      }
+      return askOpenAICompatible(status.base, aiKey(), system, prompt);
+    }
     const status = await ollamaStatus();
     if (status.state !== "ok") {
       $("#ollamaHelp").hidden = false;
@@ -1310,6 +1432,20 @@ Return ONLY this JSON and nothing else:
   async function checkKey() {
     const provider = aiProvider();
     try {
+      if (provider === "freellm") {
+        const status = await freellmStatus();
+        $("#freellmHelp").hidden = status.state === "ok";
+        if (status.state === "cors") {
+          return { ok: false, message: `Router menjawab di ${status.base}, tetapi CORS menolak halaman ini. Tambahkan origin halaman ini ke DASHBOARD_ORIGINS router.` };
+        }
+        if (status.state === "key") {
+          return { ok: false, message: "Unified key ditolak router (401/403). Salin ulang dari halaman Keys FreeLLMAPI." };
+        }
+        if (status.state !== "ok") {
+          return { ok: false, message: `FreeLLMAPI tidak bisa dihubungi di ${status.base}. Jalankan routernya lebih dulu (petunjuknya sudah dibuka di panel ini).` };
+        }
+        return { ok: true, message: `FreeLLMAPI siap di ${status.base} (${status.names.length} model gratis). Model auto memilih yang kuotanya masih tersisa.` };
+      }
       if (provider === "ollama") {
         const status = await ollamaStatus();
         if (status.state !== "ok") {
@@ -1602,9 +1738,18 @@ Return ONLY this JSON and nothing else:
       if (saved?.provider && PROVIDERS[saved.provider]) {
         $("#llmProvider").value = saved.provider;
         if (saved.key) { $("#apiKey").value = saved.key; $("#remember").checked = true; }
+        if (saved.base) $("#llmBase").value = saved.base;
       }
     } catch (err) { /* storage can be blocked */ }
     syncProviderFields();
+    if (!localStorage.getItem("srs.ai")) {
+      freellmStatus().then((status) => {
+        if (status.state !== "ok") return;
+        $("#llmProvider").value = "freellm";
+        syncProviderFields();
+        toast(`FreeLLMAPI terdeteksi di ${status.base}.`);
+      });
+    }
 
     $("#llmProvider").addEventListener("change", syncProviderFields);
     $("#model").addEventListener("input", refreshLlmBadge);
@@ -1620,10 +1765,12 @@ Return ONLY this JSON and nothing else:
       toast(result.message);
     });
     $("#mediaMode").addEventListener("change", () => {
-      if ($("#mediaMode").value === "gemini" && !aiKey()) {
-        toast("Latar AI memakai kunci Gemini; tanpa kunci dipakai latar prosedural.");
-      }
+      refreshMediaNote();
+      const source = mediaSource();
+      if (source === "gemini" && !aiKey()) toast("Latar Gemini memakai kunci Gemini; tanpa kunci dipakai latar prosedural.");
+      if (source === "freellm") toast(`Latar akan diambil dari FreeLLMAPI di ${llmBase()}.`);
     });
+    $("#llmBase").addEventListener("input", () => { refreshLlmBadge(); saveKey(); });
     $("#prepMedia").addEventListener("click", async () => {
       if (!state.scenes.length) { toast("Buat cerita dulu."); return; }
       $("#prepMedia").disabled = true;

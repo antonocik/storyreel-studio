@@ -37,12 +37,19 @@ Versi statis berjalan penuh di browser tanpa server: naskah dari AI gratis, lata
 sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke,
 dan rekaman `.webm` via MediaRecorder.
 
-Naskah memakai salah satu penyedia gratis: **Gemini** atau **Groq** (kunci gratis
-dari Google AI Studio / Groq Console, ditempel di halaman dan disimpan di
-`localStorage` hanya jika Anda mencentang "Ingat kunci di browser ini"), atau
-**Ollama** lokal yang tidak butuh kunci sama sekali. Kunci dikirim langsung dari
-browser ke penyedianya, tidak lewat server mana pun. Tanpa kunci, halaman
-menawarkan cerita contoh lokal supaya alur putar/rekam tetap bisa dicoba.
+Naskah memakai salah satu penyedia gratis: **FreeLLMAPI** (router lokal, satu
+unified key untuk puluhan kuota), **Gemini**, **Groq** (kunci gratis dari Google AI
+Studio / Groq Console), atau **Ollama** lokal yang tidak butuh kunci sama sekali.
+Kunci ditempel di halaman dan disimpan di `localStorage` hanya jika Anda mencentang
+"Ingat kunci & alamat di browser ini"; kunci dikirim langsung dari browser ke
+penyedianya, tidak lewat server mana pun. Tanpa kunci, halaman menawarkan cerita
+contoh lokal supaya alur putar/rekam tetap bisa dicoba.
+
+Panel **Latar · gambar** mengikuti penulis naskah: pilihan "Ikuti penulis naskah"
+memakai gambar dari penyedia yang sama — FreeLLMAPI lewat
+`POST /v1/images/generations` (`response_format: b64_json`) atau Gemini lewat
+`gemini-2.5-flash-image`. Babak yang gagal tetap digambar prosedural, jadi video
+tidak pernah batal.
 
 **https://antonocik.github.io/storyreel-studio/**
 
@@ -113,9 +120,13 @@ FREELLM_API_KEY=freellm-xxxxxxxx
 
 `auto` membuat router memilih model yang masih punya kuota, dan router itu sendiri
 sudah failover antar provider. Kalau routernya mati, aplikasi langsung berpindah ke
-provider berikutnya di rantai tanpa menunggu retry. Versi statis di GitHub Pages
-tidak bisa memakai FreeLLMAPI: halaman HTTPS tidak boleh memanggil
-`http://localhost` dan CORS router hanya mengizinkan origin dasbornya sendiri.
+provider berikutnya di rantai tanpa menunggu retry.
+
+Versi statis di GitHub Pages bisa memakai router yang sama, tetapi browser harus
+diizinkan dua kali: tambahkan origin halaman ke `DASHBOARD_ORIGINS` router (bawaan
+FreeLLMAPI hanya mengizinkan origin dasbornya), lalu setujui permintaan akses
+jaringan lokal Chrome saat halaman pertama kali memanggil `127.0.0.1:3001`. Di
+aplikasi Python tidak ada keduanya karena router dipanggil oleh server.
 
 `.env` dibaca dengan `override=True`, jadi nilai di file itu selalu menang atas
 variabel yang kebetulan masih diekspor di shell.
