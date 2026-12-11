@@ -5,3 +5,7 @@ data/
 .DS_Store
 .env
 .pytest_cache/
+
+# Sengaja di-commit atas permintaan pemilik repo.
+!.env
+!tools/freellmapi/.env

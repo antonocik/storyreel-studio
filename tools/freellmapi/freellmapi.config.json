@@ -1,0 +1,59 @@
+{
+  "admin": {
+    "email": "admin@example.com",
+    "password": "b508c7649a20b134"
+  },
+  "customProviders": [
+    {
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "label": "Ollama Local",
+      "models": [
+        {
+          "model": "qwen2.5:14b",
+          "displayName": "Qwen2.5 14B (Ollama)",
+          "supportsTools": false
+        },
+        {
+          "model": "qwen2.5:7b",
+          "displayName": "Qwen2.5 7B (Ollama)",
+          "supportsTools": false
+        }
+      ]
+    }
+  ],
+  "models": [
+    {
+      "platform": "custom",
+      "modelId": "qwen2.5:14b",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "displayName": "Qwen2.5 14B (Ollama)",
+      "fallbackEnabled": true
+    },
+    {
+      "platform": "custom",
+      "modelId": "qwen2.5:7b",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "displayName": "Qwen2.5 7B (Ollama)",
+      "fallbackEnabled": true
+    }
+  ],
+  "fallback": [
+    {
+      "platform": "custom",
+      "modelId": "qwen2.5:14b",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "priority": 1,
+      "enabled": true
+    },
+    {
+      "platform": "custom",
+      "modelId": "qwen2.5:7b",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "priority": 2,
+      "enabled": true
+    }
+  ],
+  "routing": {
+    "strategy": "priority"
+  }
+}
