@@ -174,13 +174,31 @@ def test_ollama_request_carries_no_credentials(monkeypatch):
 
 
 def test_freellm_request_uses_the_router_v1_endpoint(monkeypatch):
-    monkeypatch.setattr(settings, "freellm_base_url", "http://127.0.0.1:3001/v1")
+    monkeypatch.setattr(settings, "freellm_base_url", "https://router.example/v1")
     monkeypatch.setattr(settings, "freellm_api_key", "freellm-abc")
     url, headers, payload = llm._request_spec(
         "freellm", "auto", [{"role": "user", "content": "hi"}], 0.9, 100)
-    assert url == "http://127.0.0.1:3001/v1/chat/completions"
+    assert url == "https://router.example/v1/chat/completions"
     assert headers["Authorization"] == "Bearer freellm-abc"
     assert payload["model"] == "auto"
+
+
+def test_freellm_stays_out_of_the_chain_without_an_address(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "freellm_base_url", "")
+    monkeypatch.setattr(settings, "freellm_api_key", "freellm-abc")
+    monkeypatch.setattr(llm, "ollama_available", lambda: False)
+    assert llm.freellm_available() is False
+    assert llm.provider_name() == "ollama"
+
+
+def test_freellm_without_an_address_names_the_missing_setting(monkeypatch):
+    monkeypatch.setattr(settings, "freellm_base_url", "")
+    with pytest.raises(llm.ScriptError) as excinfo:
+        llm._request_spec("freellm", "auto", [{"role": "user", "content": "hi"}], 0.9, 100)
+    assert "FREELLM_BASE_URL" in str(excinfo.value)
 
 
 def test_freellm_models_include_the_configured_extras(monkeypatch):
@@ -323,17 +341,18 @@ def _fake_client(monkeypatch, response, seen: dict | None = None):
 
 
 def test_router_probe_sends_the_unified_key(monkeypatch):
-    monkeypatch.setattr(settings, "freellm_base_url", "http://127.0.0.1:3001/v1")
+    monkeypatch.setattr(settings, "freellm_base_url", "https://router.example/v1")
     monkeypatch.setattr(settings, "freellm_api_key", "freellm-abc")
     seen: dict = {}
     _fake_client(monkeypatch, _FakeResponse(200), seen)
     llm._FREELLM["checked"] = 0.0
     assert llm.freellm_status() == "ok"
-    assert seen["url"] == "http://127.0.0.1:3001/v1/models"
+    assert seen["url"] == "https://router.example/v1/models"
     assert seen["headers"]["Authorization"] == "Bearer freellm-abc"
 
 
 def test_router_probe_flags_a_rejected_key(monkeypatch):
+    monkeypatch.setattr(settings, "freellm_base_url", "https://router.example/v1")
     monkeypatch.setattr(settings, "freellm_api_key", "freellm-wrong")
     _fake_client(monkeypatch, _FakeResponse(401, '{"error":"Invalid API key"}'))
     llm._FREELLM["checked"] = 0.0

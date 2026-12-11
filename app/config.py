@@ -125,9 +125,11 @@ class Settings:
     groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:14b")
-    # FreeLLMAPI (github.com/tashfeenahmed/freellmapi) is a self-hosted router
-    # that fans out to dozens of free tiers behind one OpenAI-compatible /v1.
-    freellm_base_url: str = os.getenv("FREELLM_BASE_URL", "http://127.0.0.1:3001/v1")
+    # FreeLLMAPI (github.com/tashfeenahmed/freellmapi) is a router that fans out
+    # to dozens of free tiers behind one OpenAI-compatible /v1. There is no
+    # default address on purpose: nothing is contacted until FREELLM_BASE_URL
+    # names the instance the user actually runs.
+    freellm_base_url: str = os.getenv("FREELLM_BASE_URL", "")
     freellm_api_key: str = os.getenv("FREELLM_API_KEY", "")
     freellm_model: str = os.getenv("FREELLM_MODEL", "auto")
     freellm_models: str = os.getenv("FREELLM_MODELS", "")

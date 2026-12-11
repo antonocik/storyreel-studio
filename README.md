@@ -94,7 +94,8 @@ Tidak ada langganan dan tidak ada Pollinations. Urutan `LLM_PROVIDER=auto`:
 2. **Gemini** (`GEMINI_API_KEY`, kuota gratis tanpa kartu kredit dari
    aistudio.google.com/apikey) — paling cepat untuk naskah panjang.
 3. **Groq** (`GROQ_API_KEY`, kuota gratis dari console.groq.com/keys).
-4. **FreeLLMAPI** (`FREELLM_API_KEY`, router lokal gratis) — lihat bagian di bawah.
+4. **FreeLLMAPI** (`FREELLM_BASE_URL` + `FREELLM_API_KEY`, router gratis milik Anda) —
+   lihat bagian di bawah.
 
 ## FreeLLMAPI: puluhan kuota gratis di balik satu endpoint
 
@@ -103,33 +104,35 @@ menggabungkan puluhan kuota gratis (Google, Groq, Cerebras, Mistral, OpenRouter,
 Cloudflare, dan puluhan lainnya) menjadi satu endpoint `OpenAI-compatible`.
 Sekali pasang, aplikasi ini bisa memakainya seperti provider lain:
 
-```bash
-curl -fsSL https://freellmapi.co/install.sh | bash   # butuh Docker
-# buka http://localhost:3001, isi kunci provider di halaman Keys,
-# salin "unified key" dari header halaman Keys
-```
+Jalankan routernya di mesin atau VPS Anda, buka dasbornya, isi kunci provider gratis
+di halaman Keys, lalu salin "unified key" dari header halaman itu.
 
-Lalu di `.env`:
+Lalu di `.env`, sebutkan alamat instance Anda sendiri:
 
 ```bash
 LLM_PROVIDER=freellm
+FREELLM_BASE_URL=https://alamat-router-anda/v1
 FREELLM_API_KEY=freellm-xxxxxxxx
-# FREELLM_BASE_URL=http://127.0.0.1:3001/v1   (default)
 # FREELLM_MODEL=kilo-auto/free                (auto:fast, auto:smart, atau id model)
 # FREELLM_MODELS=gpt-oss-20b,gpt-oss-120b     (cadangan bila model ditolak)
 IMAGE_PROVIDER=freellm                        # gambar juga lewat router
 ```
 
+`FREELLM_BASE_URL` sengaja tidak punya nilai bawaan: kosong berarti provider ini
+tidak dipakai dan tidak ada host yang dihubungi. Aplikasi tidak pernah menebak
+alamat router Anda.
+
 `kilo-auto/free` adalah model yang paling jarang ditolak; alias `auto:*` boleh
 dipakai tetapi bisa mendarat di model yang tidak menerima permintaan biasa.
-Router itu sendiri sudah failover antar provider. Kalau routernya mati, aplikasi langsung berpindah ke
-provider berikutnya di rantai tanpa menunggu retry.
+Router itu sendiri sudah failover antar provider. Kalau routernya mati, aplikasi
+langsung berpindah ke provider berikutnya di rantai tanpa menunggu retry.
 
-Versi statis di GitHub Pages bisa memakai router yang sama, tetapi browser harus
-diizinkan dua kali: tambahkan origin halaman ke `DASHBOARD_ORIGINS` router (bawaan
-FreeLLMAPI hanya mengizinkan origin dasbornya), lalu setujui permintaan akses
-jaringan lokal Chrome saat halaman pertama kali memanggil `127.0.0.1:3001`. Di
-aplikasi Python tidak ada keduanya karena router dipanggil oleh server.
+Versi statis di GitHub Pages bisa memakai router yang sama — tempel alamat instance
+Anda di kolom "Alamat router" — tetapi router harus mengizinkan origin halaman:
+tambahkan `https://antonocik.github.io` ke `DASHBOARD_ORIGINS` di `.env` router.
+Kalau routernya di komputer yang sama dengan browser, setujui juga permintaan akses
+jaringan lokal Chrome. Di aplikasi Python tidak ada keduanya karena router dipanggil
+oleh server.
 
 `.env` dibaca dengan `override=True`, jadi nilai di file itu selalu menang atas
 variabel yang kebetulan masih diekspor di shell.
@@ -170,7 +173,7 @@ babak untuk gambar AI dari router.
 | `OLLAMA_MODEL` | `qwen2.5:14b` | Model Ollama untuk naskah (`qwen2.5:7b` lebih cepat) |
 | `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
-| `FREELLM_BASE_URL` | `http://127.0.0.1:3001/v1` | Endpoint FreeLLMAPI lokal |
+| `FREELLM_BASE_URL` | *(kosong)* | Alamat instance FreeLLMAPI Anda; kosong = provider mati |
 | `FREELLM_API_KEY` | – | Unified key dari dasbor FreeLLMAPI |
 | `FREELLM_MODEL` | `kilo-auto/free` | `auto`, `auto:fast`, `auto:smart`, atau id model |
 | `FREELLM_MODELS` | `gpt-oss-20b,gpt-oss-120b` | Cadangan model, dipisah koma |

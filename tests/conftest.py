@@ -14,6 +14,7 @@ def _no_local_provider_keys(monkeypatch):
     """Keep provider routing tests independent of the developer's .env."""
     monkeypatch.setattr(settings, "llm_provider", "auto")
     monkeypatch.setattr(settings, "llm_fallback", "")
+    monkeypatch.setattr(settings, "freellm_base_url", "")
     monkeypatch.setattr(settings, "freellm_api_key", "")
     monkeypatch.setattr(settings, "gemini_api_key", "")
     monkeypatch.setattr(settings, "groq_api_key", "")

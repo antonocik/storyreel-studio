@@ -121,13 +121,18 @@ _FREELLM = {"checked": 0.0, "state": "down"}
 
 
 def freellm_status() -> str:
-    """Probe the self-hosted router at most once every 30 s.
+    """Probe the router named by FREELLM_BASE_URL, at most once every 30 s.
 
     Returns `ok` when the key is accepted, `key` when the router is up but the
     unified key is missing or rejected, and `down` when nothing answers. The key
     has to be sent: `/v1/models` answers 401 without it, so an anonymous probe
     cannot tell a working setup from a wrong `FREELLM_API_KEY`.
+
+    No address means no router: the provider stays out of the chain so nothing
+    ever reaches for a host the user did not configure.
     """
+    if not settings.freellm_base_url.strip():
+        return "down"
     now = time.time()
     if now - _FREELLM["checked"] < 30:
         return str(_FREELLM["state"])
@@ -256,6 +261,10 @@ def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
         url = settings.groq_base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
     elif provider == "freellm":
+        if not settings.freellm_base_url.strip():
+            raise ScriptError(
+                "FreeLLMAPI belum punya alamat. Isi FREELLM_BASE_URL dengan alamat "
+                "instance router Anda, misalnya https://router.contoh.com/v1.")
         url = settings.freellm_base_url.rstrip("/") + "/chat/completions"
         headers = ({"Authorization": f"Bearer {settings.freellm_api_key}"}
                    if settings.freellm_api_key else {})
@@ -296,8 +305,8 @@ def _busy_error(code: int | str, detail: str = "", provider: str = "") -> Script
     message = (f"Penulis naskah gagal: {hint}"
                + (f" (HTTP {code})" if code else "")
                + ". Jalankan `ollama serve` (gratis, tanpa kunci), isi "
-                 "GEMINI_API_KEY / GROQ_API_KEY (kuota gratis), atau hidupkan "
-                 "FreeLLMAPI dan isi FREELLM_API_KEY.")
+                 "GEMINI_API_KEY / GROQ_API_KEY (kuota gratis), atau isi "
+                 "FREELLM_BASE_URL + FREELLM_API_KEY untuk router FreeLLMAPI Anda.")
     if detail:
         message += f" Detail: {detail[:160]}"
     return ScriptError(message)

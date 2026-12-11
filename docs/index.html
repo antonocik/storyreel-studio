@@ -506,15 +506,15 @@
           <label class="field">
             <span>Penyedia gratis</span>
             <select id="llmProvider">
-              <option value="freellm" selected>FreeLLMAPI · router lokal</option>
-              <option value="gemini">Gemini · kuota gratis Google</option>
+              <option value="gemini" selected>Gemini · kuota gratis Google</option>
+              <option value="freellm">FreeLLMAPI · router Anda</option>
               <option value="groq">Groq · kuota gratis</option>
               <option value="ollama">Ollama lokal · tanpa kunci</option>
             </select>
           </label>
           <label class="field" id="modelField">
             <span>Model</span>
-            <input type="text" id="model" value="kilo-auto/free" list="modelOptions" spellcheck="false" autocomplete="off">
+            <input type="text" id="model" value="gemini-3.5-flash" list="modelOptions" spellcheck="false" autocomplete="off">
             <datalist id="modelOptions"></datalist>
           </label>
         </div>
@@ -530,23 +530,21 @@
         </div>
         <label class="field" id="baseField">
           <span>Alamat router</span>
-          <input type="url" id="llmBase" value="http://127.0.0.1:3001/v1" spellcheck="false" autocomplete="off">
+          <input type="url" id="llmBase" value="" placeholder="https://alamat-router-anda/v1" spellcheck="false" autocomplete="off">
         </label>
         <label class="field" id="keyField">
           <span>API key gratis</span>
           <input type="password" id="apiKey" placeholder="freellmapi-… (unified key dari dasbor)" autocomplete="off" spellcheck="false">
         </label>
         <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci & alamat di browser ini</span></label>
-        <p class="field-note" id="providerNote">FreeLLMAPI menggabungkan puluhan kuota gratis di balik satu endpoint OpenAI-compatible. Jalankan routernya, isi kunci provider di dasbornya, lalu tempel unified key di sini; model <code>auto</code> memilih model yang kuotanya masih tersisa.</p>
+        <p class="field-note" id="providerNote">FreeLLMAPI menggabungkan puluhan kuota gratis di balik satu endpoint OpenAI-compatible. Isi <b>Alamat router</b> dengan alamat instance Anda sendiri — halaman ini tidak punya alamat bawaan dan tidak menghubungi host mana pun sampai Anda mengisinya.</p>
         <details id="freellmHelp">
           <summary>FreeLLMAPI belum tersambung? Buka empat penyebab dan solusinya</summary>
           <div class="field-note">
-            <p><b>1. Router belum jalan.</b> Pasang sekali saja (butuh Docker), lalu biarkan kontainernya hidup:</p>
-            <p><code>curl -fsSL https://freellmapi.co/install.sh | bash</code></p>
-            <p>Dasbor terbuka di <code>http://localhost:3001</code>. Di halaman <b>Keys</b>, isi kunci provider gratis (Google, Groq, Cerebras, Mistral, OpenRouter, …) dan salin <b>unified key</b> dari header halaman itu.</p>
+            <p><b>1. Alamat router belum diisi.</b> Tanpa alamat, halaman ini tidak memanggil ke mana pun. Jalankan FreeLLMAPI di mesin atau VPS Anda, buka dasbornya, isi kunci provider gratis (Google, Groq, Cerebras, Mistral, OpenRouter, …) di halaman <b>Keys</b>, salin <b>unified key</b>, lalu tempel alamat router yang dicetak kontainer ke kolom di atas.</p>
             <p><b>2. Router menolak halaman ini (CORS).</b> Bawaan FreeLLMAPI hanya mengizinkan origin dasbornya. Tambahkan origin halaman ini ke <code>.env</code> router, lalu jalankan ulang:</p>
             <p><code>DASHBOARD_ORIGINS=https://antonocik.github.io</code> lalu <code>docker compose up -d</code></p>
-            <p><b>3. Alamat router berbeda.</b> Kalau port 3001 sudah dipakai, ubah <b>Alamat router</b> di atas mengikuti alamat yang dicetak kontainer, misalnya <code>http://127.0.0.1:3002/v1</code>.</p>
+            <p><b>3. Alamat router salah.</b> Alamat harus berakhir di <code>/v1</code> dan memakai skema <code>https://</code> bila routernya di VPS. Halaman HTTPS tidak boleh memanggil alamat <code>http://</code> biasa.</p>
             <p><b>4. Browser memblokir akses jaringan lokal.</b> Chrome versi baru meminta izin sebelum halaman internet menyentuh <code>127.0.0.1</code>. Klik ikon di kiri address bar, izinkan akses jaringan lokal, lalu muat ulang halaman ini.</p>
             <p>Paling praktis: jalankan aplikasi penuh di komputer Anda (<code>http://localhost:12000</code>). Di sana router dipanggil oleh server, jadi tidak ada CORS atau izin jaringan lokal sama sekali.</p>
           </div>
@@ -1341,12 +1339,12 @@ Return ONLY this JSON and nothing else:
     },
   };
 
-  const FREELLM_DEFAULT = "http://127.0.0.1:3001/v1";
   const aiProvider = () => $("#llmProvider").value;
   const aiConfig = () => PROVIDERS[aiProvider()] || PROVIDERS.gemini;
   const aiKey = () => $("#apiKey").value.trim();
   const aiModel = () => $("#model").value.trim() || aiConfig().model;
-  const llmBase = () => ($("#llmBase").value.trim() || FREELLM_DEFAULT).replace(/\/+$/, "");
+  // Empty means "not configured": nothing is contacted until the user names a host.
+  const llmBase = () => $("#llmBase").value.trim().replace(/\/+$/, "");
 
   let lastProvider = "freellm";
   let llmModels = [];
@@ -1413,7 +1411,7 @@ Return ONLY this JSON and nothing else:
     try {
       const key = aiKey();
       const payload = { key, provider: aiProvider(), base: llmBase(), model: aiModel() };
-      if ($("#remember").checked && (key || aiConfig().needsBase)) localStorage.setItem("srs.ai", JSON.stringify(payload));
+      if ($("#remember").checked && (key || payload.base)) localStorage.setItem("srs.ai", JSON.stringify(payload));
       else localStorage.removeItem("srs.ai");
     } catch (err) { /* storage can be blocked */ }
   }
@@ -1421,9 +1419,11 @@ Return ONLY this JSON and nothing else:
   function refreshLlmBadge() {
     const cfg = aiConfig();
     $("#llmBadge").textContent = `${cfg.label.toLowerCase()} · ${aiModel()}`;
-    $("#llmBadge").title = cfg.needsKey && !aiKey()
-      ? `Isi ${cfg.needsBase ? "unified key FreeLLMAPI" : "kunci gratis"} untuk mulai menulis`
-      : `${cfg.note}${cfg.needsBase ? ` Router: ${llmBase()}` : ""}`;
+    $("#llmBadge").title = cfg.needsBase && !llmBase()
+      ? "Isi Alamat router FreeLLMAPI (instance Anda) untuk memakai penyedia ini"
+      : cfg.needsKey && !aiKey()
+        ? `Isi ${cfg.needsBase ? "unified key FreeLLMAPI" : "kunci gratis"} untuk mulai menulis`
+        : `${cfg.note}${cfg.needsBase ? ` Router: ${llmBase()}` : ""}`;
   }
 
   function describeError(status, payload) {
@@ -1442,6 +1442,7 @@ Return ONLY this JSON and nothing else:
   // what separates "not running" from "running but refusing this origin".
   async function freellmStatus() {
     const base = llmBase();
+    if (!base) return { state: "unset", base: "", names: [] };
     const headers = aiKey() ? { Authorization: `Bearer ${aiKey()}` } : {};
     try {
       const res = await fetch(`${base}/models`, { cache: "no-store", headers });
@@ -1524,6 +1525,10 @@ Return ONLY this JSON and nothing else:
     if (provider === "groq") return askOpenAICompatible("https://api.groq.com/openai/v1", aiKey(), system, prompt);
     if (provider === "freellm") {
       const status = await freellmStatus();
+      if (status.state === "unset") {
+        $("#freellmHelp").hidden = false;
+        throw new Error("Isi Alamat router FreeLLMAPI dulu (alamat instance Anda, berakhir di /v1).");
+      }
       if (status.state === "cors") {
         $("#freellmHelp").hidden = false;
         throw new Error(`Router FreeLLMAPI menjawab di ${status.base}, tetapi menolak halaman ini (CORS). Tambahkan origin halaman ini ke DASHBOARD_ORIGINS — lihat petunjuk di panel penulis.`);
@@ -1555,6 +1560,9 @@ Return ONLY this JSON and nothing else:
       if (provider === "freellm") {
         const status = await freellmStatus();
         $("#freellmHelp").hidden = status.state === "ok";
+        if (status.state === "unset") {
+          return { ok: false, message: "Isi Alamat router FreeLLMAPI dulu; halaman ini tidak memakai alamat bawaan." };
+        }
         if (status.state === "cors") {
           return { ok: false, message: `Router menjawab di ${status.base}, tetapi CORS menolak halaman ini. Tambahkan origin halaman ini ke DASHBOARD_ORIGINS router.` };
         }
@@ -1864,23 +1872,13 @@ Return ONLY this JSON and nothing else:
       }
     } catch (err) { /* storage can be blocked */ }
     syncProviderFields();
-    const probeRouter = () => {
-      if (aiProvider() !== "freellm") return;
+    // Only a router the visitor named is probed: freellmStatus() returns
+    // "unset" without touching the network when the address field is empty.
+    if (aiProvider() === "freellm") {
       freellmStatus().then((status) => {
         if (status.state === "ok") populateModels(status.names);
         else refreshProviderStatus();
       });
-    };
-    if (!localStorage.getItem("srs.ai")) {
-      freellmStatus().then((status) => {
-        if (status.state !== "ok") return;
-        $("#llmProvider").value = "freellm";
-        syncProviderFields();
-        populateModels(status.names);
-        toast(`FreeLLMAPI terdeteksi di ${status.base}.`);
-      });
-    } else {
-      probeRouter();
     }
 
     $("#modelChips").addEventListener("click", (event) => {
@@ -1912,7 +1910,10 @@ Return ONLY this JSON and nothing else:
       refreshMediaNote();
       const source = mediaSource();
       if (source === "gemini" && !aiKey()) toast("Latar Gemini memakai kunci Gemini; tanpa kunci dipakai latar prosedural.");
-      if (source === "freellm") toast(`Latar akan diambil dari FreeLLMAPI di ${llmBase()}.`);
+      if (source === "freellm") {
+        toast(llmBase() ? `Latar akan diambil dari FreeLLMAPI di ${llmBase()}.`
+                        : "Isi Alamat router FreeLLMAPI dulu; latar memakai prosedural sampai alamat diisi.");
+      }
     });
     $("#llmBase").addEventListener("input", () => { refreshLlmBadge(); saveKey(); });
     $("#prepMedia").addEventListener("click", async () => {

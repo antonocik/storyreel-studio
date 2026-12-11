@@ -165,8 +165,11 @@ the default. A missing model gets a 404 message naming the exact `ollama pull`
 command. `provider_chain()` appends `LLM_FALLBACK` when set.
 
 `freellm` is the optional FreeLLMAPI router (github.com/tashfeenahmed/freellmapi):
-an OpenAI-compatible `/v1` on `127.0.0.1:3001` that fans out to dozens of free
-tiers behind one unified key. `freellm_status()` probes
+an OpenAI-compatible `/v1` that fans out to dozens of free
+tiers behind one unified key. `FREELLM_BASE_URL` has no default on purpose: an
+empty address keeps the provider out of the chain, so the app never contacts a
+host the user did not name (the Web Edition field starts empty for the same
+reason). `freellm_status()` probes
 `{FREELLM_BASE_URL}/models` (cached 30 s) *with* the unified key and returns
 `ok` (200), `key` (401/403: router up, `FREELLM_API_KEY` missing or rejected) or
 `down` (nothing answers). The key has to be sent, because `/v1/models` answers 401
@@ -227,8 +230,8 @@ MediaRecorder `.webm` export (music + subtitles only, since browser TTS audio
 cannot be captured).
 
 Story text comes from one of four free backends chosen in the panel:
-FreeLLMAPI (`http://127.0.0.1:3001/v1`, OpenAI-compatible, unified key, model
-`auto`), Gemini (`generateContent` with `responseMimeType: json_object`, key in
+FreeLLMAPI (OpenAI-compatible, unified key, model `auto`, address typed in by the
+visitor — the field starts empty), Gemini (`generateContent` with `responseMimeType: json_object`, key in
 `x-goog-api-key`), Groq (OpenAI-compatible), or a local Ollama
 (`http://127.0.0.1:11434/v1`, no key — needs `OLLAMA_ORIGINS=*` so the page's origin
 is allowed). All four answer CORS preflights, so the request goes straight from the
