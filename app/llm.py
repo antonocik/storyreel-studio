@@ -117,7 +117,7 @@ def ollama_available() -> bool:
     return bool(_OLLAMA["up"])
 
 
-_FREELM = {"checked": 0.0, "up": False}
+_FREELLM = {"checked": 0.0, "up": False}
 
 
 def freellm_available() -> bool:
@@ -127,16 +127,16 @@ def freellm_available() -> bool:
     it is not running, and that is the normal case for people who never set it up.
     """
     now = time.time()
-    if now - _FREELM["checked"] < 30:
-        return bool(_FREELM["up"])
+    if now - _FREELLM["checked"] < 30:
+        return bool(_FREELLM["up"])
     try:
         with httpx.Client(timeout=1.0) as client:
             resp = client.get(f"{settings.freellm_base_url.rstrip('/')}/models")
-        _FREELM["up"] = resp.status_code in {200, 401, 403}
+        _FREELLM["up"] = resp.status_code in {200, 401, 403}
     except Exception:  # noqa: BLE001 - a dead local port is the normal "not installed" case
-        _FREELM["up"] = False
-    _FREELM["checked"] = now
-    return bool(_FREELM["up"])
+        _FREELLM["up"] = False
+    _FREELLM["checked"] = now
+    return bool(_FREELLM["up"])
 
 
 _LAST_PROVIDER = {"name": ""}
@@ -249,7 +249,7 @@ def _busy_error(code: int | str, detail: str = "") -> ScriptError:
                + (f" (HTTP {code})" if code else "")
                + ". Jalankan `ollama serve` (gratis, tanpa kunci), isi "
                  "GEMINI_API_KEY / GROQ_API_KEY (kuota gratis), atau hidupkan "
-                 "FreeLLMAPI dan isi FREELM_API_KEY.")
+                 "FreeLLMAPI dan isi FREELLM_API_KEY.")
     if detail:
         message += f" Detail: {detail[:160]}"
     return ScriptError(message)
@@ -327,7 +327,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                 if resp.status_code >= 400:
                     if provider == "freellm" and resp.status_code == 404:
                         raise ScriptError(
-                            f"FreeLLMAPI tidak mengenal model {model!r}. Pakai FREELM_MODEL=auto "
+                            f"FreeLLMAPI tidak mengenal model {model!r}. Pakai FREELLM_MODEL=auto "
                             "atau model yang ada di dasbor FreeLLMAPI.")
                     if provider == "ollama" and resp.status_code == 404:
                         raise ScriptError(
@@ -352,7 +352,7 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                     # the request to the next provider instead of retrying it.
                     raise ScriptError(
                         f"FreeLLMAPI tidak bisa dihubungi di {settings.freellm_base_url}. "
-                        "Jalankan routernya (docker) atau set FREELM_BASE_URL ke instance Anda."
+                        "Jalankan routernya (docker) atau set FREELLM_BASE_URL ke instance Anda."
                     ) from exc
                 last_code, last_detail = "", f"{type(exc).__name__}: {exc}"
                 log.warning("llm: %s transport error: %s", model, exc)

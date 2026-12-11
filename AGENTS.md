@@ -167,9 +167,9 @@ command. `provider_chain()` appends `LLM_FALLBACK` when set.
 `freellm` is the optional FreeLLMAPI router (github.com/tashfeenahmed/freellmapi):
 an OpenAI-compatible `/v1` on `127.0.0.1:3001` that fans out to dozens of free
 tiers behind one unified key. `freellm_available()` probes
-`{FREELM_BASE_URL}/models` (cached 30 s) and any HTTP answer counts as up; a dead
+`{FREELLM_BASE_URL}/models` (cached 30 s) and any HTTP answer counts as up; a dead
 port raises at once so the chain moves on instead of burning five retries.
-`FREELM_MODEL=auto` lets the router choose; `FREELM_MODELS` is our own handover.
+`FREELLM_MODEL=auto` lets the router choose; `FREELLM_MODELS` is our own handover.
 
 A 401/403
 or a quota body is permanent and moves to the next provider immediately; 429/5xx are

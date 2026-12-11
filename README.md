@@ -65,7 +65,7 @@ Provider dipilih otomatis dan semuanya gratis:
 
 - **Naskah** — Ollama lokal bila sedang jalan (tanpa kunci), lalu Gemini
   `gemini-3.5-flash` bila `GEMINI_API_KEY` ada, lalu Groq bila `GROQ_API_KEY` ada,
-  lalu FreeLLMAPI bila routernya hidup dan `FREELM_API_KEY` diisi.
+  lalu FreeLLMAPI bila routernya hidup dan `FREELLM_API_KEY` diisi.
   Isi `LLM_FALLBACK` (mis. `gemini`) agar naskah tetap jalan saat provider utama
   menolak permanen — kegagalan permanen langsung dialihkan tanpa menunggu retry.
 - **Gambar** — Gemini `gemini-2.5-flash-image`, satu gambar per babak dengan rasio
@@ -86,7 +86,7 @@ Tidak ada langganan dan tidak ada Pollinations. Urutan `LLM_PROVIDER=auto`:
 2. **Gemini** (`GEMINI_API_KEY`, kuota gratis tanpa kartu kredit dari
    aistudio.google.com/apikey) — paling cepat untuk naskah panjang.
 3. **Groq** (`GROQ_API_KEY`, kuota gratis dari console.groq.com/keys).
-4. **FreeLLMAPI** (`FREELM_API_KEY`, router lokal gratis) — lihat bagian di bawah.
+4. **FreeLLMAPI** (`FREELLM_API_KEY`, router lokal gratis) — lihat bagian di bawah.
 
 ## FreeLLMAPI: puluhan kuota gratis di balik satu endpoint
 
@@ -105,10 +105,10 @@ Lalu di `.env`:
 
 ```bash
 LLM_PROVIDER=freellm
-FREELM_API_KEY=freellm-xxxxxxxx
-# FREELM_BASE_URL=http://127.0.0.1:3001/v1   (default)
-# FREELM_MODEL=auto                          (auto:fast, auto:smart, atau id model)
-# FREELM_MODELS=auto:fast,auto:smart         (cadangan bila strategi ditolak)
+FREELLM_API_KEY=freellm-xxxxxxxx
+# FREELLM_BASE_URL=http://127.0.0.1:3001/v1   (default)
+# FREELLM_MODEL=auto                          (auto:fast, auto:smart, atau id model)
+# FREELLM_MODELS=auto:fast,auto:smart         (cadangan bila strategi ditolak)
 ```
 
 `auto` membuat router memilih model yang masih punya kuota, dan router itu sendiri
@@ -156,10 +156,10 @@ babak untuk gambar Gemini.
 | `OLLAMA_MODEL` | `qwen2.5:14b` | Model Ollama untuk naskah (`qwen2.5:7b` lebih cepat) |
 | `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
-| `FREELM_BASE_URL` | `http://127.0.0.1:3001/v1` | Endpoint FreeLLMAPI lokal |
-| `FREELM_API_KEY` | – | Unified key dari dasbor FreeLLMAPI |
-| `FREELM_MODEL` | `auto` | `auto`, `auto:fast`, `auto:smart`, atau id model |
-| `FREELM_MODELS` | – | Cadangan model, dipisah koma |
+| `FREELLM_BASE_URL` | `http://127.0.0.1:3001/v1` | Endpoint FreeLLMAPI lokal |
+| `FREELLM_API_KEY` | – | Unified key dari dasbor FreeLLMAPI |
+| `FREELLM_MODEL` | `auto` | `auto`, `auto:fast`, `auto:smart`, atau id model |
+| `FREELLM_MODELS` | – | Cadangan model, dipisah koma |
 | `GEMINI_API_KEY` | – | Kunci Google AI Studio (kuota gratis); juga mengaktifkan gambar AI |
 | `GEMINI_TEXT_MODEL` | `gemini-3.5-flash` | Model penulis naskah Gemini |
 | `GEMINI_IMAGE_MODEL` | `gemini-2.5-flash-image` | Model gambar per babak |
