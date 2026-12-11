@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#08090c" />
 <title>StoryReel Studio — Generator Video Cerita</title>
-<link rel="stylesheet" href="/static/style.css?v=13" />
+<link rel="stylesheet" href="/static/style.css?v=14" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>" />
 </head>
 <body>
@@ -112,9 +112,10 @@
       <label class="field">
         <span>Sumber gambar</span>
         <select id="imageMode">
-          <option value="ai">Gemini image · ±10 detik per babak</option>
+          <option value="ai">Gambar AI · FreeLLMAPI</option>
           <option value="procedural">Latar sinematik instan</option>
         </select>
+        <small id="imageNote">Lewat router FreeLLMAPI; babak yang ditolak router memakai latar sinematik.</small>
       </label>
     </div>
 
@@ -222,6 +223,6 @@
 </footer>
 
 <div class="toast" id="toast"></div>
-<script src="/static/app.js?v=13"></script>
+<script src="/static/app.js?v=15"></script>
 </body>
 </html>

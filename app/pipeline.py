@@ -227,7 +227,8 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
     if missing:
         raise RuntimeError(
             f"{', '.join(missing)} tidak ditemukan di server. Jalankan ./run.sh "
-            "(memasang ffmpeg otomatis) atau `apt-get install ffmpeg`, lalu ulangi render."
+            "(memasang ffmpeg otomatis), set FFMPEG_DIR ke folder berisi biner ffmpeg, "
+            "atau `apt-get install ffmpeg`, lalu ulangi render."
         )
 
     work = job.dir
@@ -292,8 +293,13 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
         sources.add(result["source"])
         art_paths.append(Path(result["path"]))
         pct = 8 + (i + 1) / len(story.scenes) * 40
-        progress("art", pct, f"Visual babak {i + 1}/{len(story.scenes)} siap "
-                             f"({'AI' if result['source'] != 'procedural' else 'latar sinematik'}).")
+        label = {"freellm": "AI FreeLLMAPI", "gemini": "AI Gemini"}.get(result["source"],
+                                                                        "latar sinematik")
+        progress("art", pct, f"Visual babak {i + 1}/{len(story.scenes)} siap ({label}).")
+
+    if image_mode != "procedural" and sources == {"procedural"}:
+        progress("art", 48, "Semua babak memakai latar sinematik: router gambar tidak "
+                            "memberi gambar. Pilih “Latar sinematik instan” agar tidak menunggu.")
 
     # 3. narration ------------------------------------------------------
     narrations: list[dict] = []

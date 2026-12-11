@@ -28,7 +28,7 @@ berwarna emas, kata lain tetap putih.
 Delapan preset (lihat `STYLES` di `app/config.py`): Period Drama, Chinese Village
 Drama, Modern Thriller, Dark Fantasy, Watercolor Storybook, **Cinematic Realism**
 (modern, cahaya alami), **Classic Noir** (hitam-putih), dan **Neon Sci-Fi**
-(cyberpunk). Tiap preset membawa prompt gambar untuk Gemini dan palet warna untuk
+(cyberpunk). Tiap preset membawa prompt gambar untuk model gambar dan palet warna untuk
 latar prosedural, jadi hasilnya tetap konsisten tanpa kunci gambar.
 
 ## Coba di browser (GitHub Pages)
@@ -75,9 +75,10 @@ Provider dipilih otomatis dan semuanya gratis:
   lalu FreeLLMAPI bila routernya hidup dan `FREELLM_API_KEY` diisi.
   Isi `LLM_FALLBACK` (mis. `gemini`) agar naskah tetap jalan saat provider utama
   menolak permanen — kegagalan permanen langsung dialihkan tanpa menunggu retry.
-- **Gambar** — Gemini `gemini-2.5-flash-image`, satu gambar per babak dengan rasio
-  mengikuti format video; kalau kuota habis atau gambar ditolak, otomatis jatuh ke
-  "latar sinematik instan" yang digambar lokal dengan Pillow.
+- **Gambar** — FreeLLMAPI `/v1/images/generations`, satu gambar per babak dengan
+  rasio mengikuti format video; kalau router menolak, otomatis jatuh ke
+  "latar sinematik instan" yang digambar lokal dengan Pillow. `IMAGE_PROVIDER=gemini`
+  memakai `gemini-2.5-flash-image` bila Anda lebih suka kunci Google sendiri.
 - **Suara** — `edge-tts` (gratis, puluhan bahasa, termasuk id-ID Ardi & Gadis).
 - **Render** — ffmpeg lokal.
 
@@ -114,12 +115,14 @@ Lalu di `.env`:
 LLM_PROVIDER=freellm
 FREELLM_API_KEY=freellm-xxxxxxxx
 # FREELLM_BASE_URL=http://127.0.0.1:3001/v1   (default)
-# FREELLM_MODEL=auto                          (auto:fast, auto:smart, atau id model)
-# FREELLM_MODELS=auto:fast,auto:smart         (cadangan bila strategi ditolak)
+# FREELLM_MODEL=kilo-auto/free                (auto:fast, auto:smart, atau id model)
+# FREELLM_MODELS=gpt-oss-20b,gpt-oss-120b     (cadangan bila model ditolak)
+IMAGE_PROVIDER=freellm                        # gambar juga lewat router
 ```
 
-`auto` membuat router memilih model yang masih punya kuota, dan router itu sendiri
-sudah failover antar provider. Kalau routernya mati, aplikasi langsung berpindah ke
+`kilo-auto/free` adalah model yang paling jarang ditolak; alias `auto:*` boleh
+dipakai tetapi bisa mendarat di model yang tidak menerima permintaan biasa.
+Router itu sendiri sudah failover antar provider. Kalau routernya mati, aplikasi langsung berpindah ke
 provider berikutnya di rantai tanpa menunggu retry.
 
 Versi statis di GitHub Pages bisa memakai router yang sama, tetapi browser harus
@@ -155,8 +158,8 @@ Durasi ≈ `jumlah babak × kata per babak ÷ 155 kata/menit`.
 | 60 menit | 32 | 290 |
 | 120 menit | 40 | 465 (naikkan `max` slider di server) |
 
-Waktu render kira-kira 1× durasi video untuk 1080p di CPU, ditambah ±10 detik per
-babak untuk gambar Gemini.
+Waktu render kira-kira 1× durasi video untuk 1080p di CPU, ditambah ±4–10 detik per
+babak untuk gambar AI dari router.
 
 ## Konfigurasi (environment variable)
 
@@ -169,17 +172,19 @@ babak untuk gambar Gemini.
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
 | `FREELLM_BASE_URL` | `http://127.0.0.1:3001/v1` | Endpoint FreeLLMAPI lokal |
 | `FREELLM_API_KEY` | – | Unified key dari dasbor FreeLLMAPI |
-| `FREELLM_MODEL` | `auto` | `auto`, `auto:fast`, `auto:smart`, atau id model |
-| `FREELLM_MODELS` | – | Cadangan model, dipisah koma |
+| `FREELLM_MODEL` | `kilo-auto/free` | `auto`, `auto:fast`, `auto:smart`, atau id model |
+| `FREELLM_MODELS` | `gpt-oss-20b,gpt-oss-120b` | Cadangan model, dipisah koma |
+| `FREELLM_IMAGE_MODEL` | `auto` | Model gambar di router (`/v1/images/generations`) |
 | `GEMINI_API_KEY` | – | Kunci Google AI Studio (kuota gratis); juga mengaktifkan gambar AI |
 | `GEMINI_TEXT_MODEL` | `gemini-3.5-flash` | Model penulis naskah Gemini |
 | `GEMINI_IMAGE_MODEL` | `gemini-2.5-flash-image` | Model gambar per babak |
 | `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung |
 | `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati |
 | `LLM_FALLBACK` | – | Provider cadangan bila provider utama menolak permanen |
-| `IMAGE_PROVIDER` | `auto` | `gemini`, `procedural` |
+| `IMAGE_PROVIDER` | `freellm` | `freellm`, `gemini`, `procedural`; `auto` = freellm lalu Gemini lalu prosedural |
 | `IMAGE_MIN_INTERVAL` | `7` | Jeda antar permintaan gambar (detik) |
 | `MAX_SCENES` | `80` | Batas jumlah babak |
+| `FFMPEG_DIR` | – | Folder berisi biner `ffmpeg`/`ffprobe` statis bila sistem tidak punya |
 
 ## API
 
@@ -255,7 +260,7 @@ RUN_E2E=1 .venv/bin/python -m pytest -q    # tambah satu render sungguhan (±30 
 - YouTube mewajibkan penanda konten sintetis/AI. Deskripsi yang dihasilkan sudah
   menyertakan disclaimer fiksi; tambahkan label "altered or synthetic content"
   saat mengunggah.
-- Kuota Gemini gratis dibatasi per menit; kalau sebuah gambar ditolak, aplikasi
+- Kuota gambar gratis terbatas; kalau router menolak sebuah babak, aplikasi
   memakai latar sinematik lokal supaya render tetap selesai.
 - Aplikasi ini tanpa autentikasi: jalankan di mesin/port privat, jangan diekspos
   ke internet terbuka.

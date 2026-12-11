@@ -77,18 +77,36 @@ async function loadOptions() {
   });
 
   const p = options.providers;
+  const NAMES = { freellm: "FreeLLMAPI", gemini: "Gemini", groq: "Groq", ollama: "Ollama",
+    procedural: "prosedural", offline: "offline", auto: "otomatis" };
+  const name = (slug) => NAMES[slug] || slug;
+  const llmLabel = [name(p.llm_active || p.llm), p.llm_model].filter(Boolean).join(" · ");
+  const imageLabel = [name(p.image), p.image === "freellm" ? "" : p.image_model]
+    .filter(Boolean).join(" · ");
+  const llmTitle = p.llm_ready === false
+    ? `Router ${p.llm} tidak menjawab. Jalankan routernya lalu muat ulang.`
+    : `Naskah: ${p.llm}${p.llm_model ? ` (${p.llm_model})` : ""}${p.llm_fallback ? ` · fallback ${p.llm_fallback}` : ""}`;
   $("providerBadges").innerHTML = [
-    `<span class="badge" title="Naskah: ${p.llm}${p.llm_model ? ` (${p.llm_model})` : ""}${p.llm_fallback ? ` · fallback ${p.llm_fallback}` : ""}">Naskah <b>${p.llm_active || p.llm}</b></span>`,
-    `<span class="badge">Gambar <b>${p.image_model || p.image}</b></span>`,
+    `<span class="badge${p.llm_ready === false ? " warn" : ""}" title="${llmTitle}">Naskah <b>${llmLabel}</b></span>`,
+    `<span class="badge" title="Gambar: ${p.image}${p.image_model ? ` (${p.image_model})` : ""}">Gambar <b>${imageLabel}</b></span>`,
     `<span class="badge">Suara <b>edge-tts</b></span>`,
     `<span class="badge">Render <b>ffmpeg</b></span>`,
   ].join("");
 
   const aiOption = document.querySelector('#imageMode option[value="ai"]');
   if (aiOption) {
-    aiOption.textContent = p.image === "gemini"
-      ? `${p.image_model || p.image} · ±10 detik per babak`
-      : "AI image · butuh GEMINI_API_KEY";
+    aiOption.textContent = {
+      freellm: "Gambar AI · FreeLLMAPI (router)",
+      gemini: `${p.image_model || "Gemini"} · ±10 detik per babak`,
+    }[p.image] || "AI image · butuh FREELLM_API_KEY atau GEMINI_API_KEY";
+  }
+  const note = $("imageNote");
+  if (note) {
+    note.textContent = {
+      freellm: "Lewat router FreeLLMAPI; babak yang ditolak router memakai latar sinematik.",
+      gemini: "Lewat Gemini image; babak yang ditolak memakai latar sinematik.",
+      procedural: "Semua babak memakai latar sinematik lokal, tanpa jaringan.",
+    }[p.image] || note.textContent;
   }
 }
 

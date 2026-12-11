@@ -140,6 +140,7 @@ async def options() -> dict[str, Any]:
             "llm_active": llm.active_provider() or None,
             "llm_fallback": settings.llm_fallback or None,
             "llm_model": llm.model_name(),
+            "llm_ready": llm.provider_ready(),
             "image": images.provider_name(),
             "image_model": images.model_name(),
             "tts": "edge-tts",

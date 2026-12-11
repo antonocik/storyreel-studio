@@ -118,6 +118,8 @@ body {
   background: var(--green); box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.14);
 }
 .badge b { color: var(--ink); font-weight: 600; }
+.badge.warn { border-color: rgba(248, 113, 113, 0.32); color: var(--red); }
+.badge.warn::before { background: var(--red); box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.14); }
 
 /* ── Layout ──────────────────────────────────────────────── */
 .layout {

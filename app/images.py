@@ -104,6 +104,52 @@ async def _gemini_image(prompt: str, width: int, height: int) -> bytes:
     raise RuntimeError(f"Gemini image failed ({last})")
 
 
+async def _freellm_image(prompt: str, width: int, height: int) -> bytes:
+    """Draw one scene through the FreeLLMAPI router's image endpoint."""
+    url = settings.freellm_base_url.rstrip("/") + "/images/generations"
+    headers = {"Content-Type": "application/json"}
+    if settings.freellm_api_key:
+        headers["Authorization"] = f"Bearer {settings.freellm_api_key}"
+    payload = {
+        "model": settings.freellm_image_model or "auto",
+        "prompt": prompt[:2000],
+        "n": 1,
+        "size": f"{width}x{height}",
+        "response_format": "b64_json",
+    }
+    last = "unknown error"
+    for attempt in range(2):
+        _gate.wait()
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=10)) as client:
+                resp = await client.post(url, json=payload, headers=headers)
+            if resp.status_code == 200:
+                item = ((resp.json().get("data") or [{}])[0]) or {}
+                if item.get("b64_json"):
+                    return base64.b64decode(item["b64_json"])
+                if item.get("url"):
+                    async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10),
+                                                 follow_redirects=True) as client:
+                        img = await client.get(item["url"])
+                    if img.status_code == 200 and img.content:
+                        return img.content
+                    last = f"unduh gambar gagal (HTTP {img.status_code})"
+                else:
+                    last = "router tidak mengembalikan gambar"
+                await asyncio.sleep(3 + attempt * 4)
+                continue
+            last = f"HTTP {resp.status_code}: {resp.text[:200]}"
+            if resp.status_code in {400, 401, 403, 404}:
+                raise RuntimeError(f"FreeLLMAPI menolak permintaan gambar ({last})")
+            await asyncio.sleep(3 + attempt * 4)
+        except RuntimeError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            last = f"{type(exc).__name__}: {exc}"
+            await asyncio.sleep(3 + attempt * 4)
+    raise RuntimeError(f"FreeLLMAPI image failed ({last})")
+
+
 def _gradient(size: tuple[int, int], top: tuple[int, int, int], bottom: tuple[int, int, int]) -> Image.Image:
     w, h = size
     base = Image.new("RGB", (1, h))
@@ -303,11 +349,18 @@ def _polish(img: Image.Image, size: tuple[int, int]) -> Image.Image:
 def provider_name() -> str:
     """Image backend that the current settings resolve to."""
     chosen = (settings.image_provider or "auto").strip().lower()
-    if chosen == "ai":
-        chosen = "gemini"
-    if chosen not in {"gemini", "procedural"}:
+    if chosen in {"ai", ""}:
+        chosen = "auto"
+    if chosen not in {"auto", "freellm", "gemini", "procedural"}:
         # "openai" or any leftover value: only free backends exist now.
-        chosen = "gemini" if settings.gemini_api_key else "procedural"
+        chosen = "auto"
+    if chosen == "auto":
+        if settings.freellm_api_key:
+            chosen = "freellm"
+        elif settings.gemini_api_key:
+            chosen = "gemini"
+        else:
+            chosen = "procedural"
     if chosen == "gemini" and not settings.gemini_api_key:
         chosen = "procedural"
     return chosen
@@ -318,6 +371,8 @@ def model_name() -> str:
     provider = provider_name()
     if provider == "gemini":
         return settings.gemini_image_model
+    if provider == "freellm":
+        return settings.freellm_image_model or "auto"
     return ""
 
 
@@ -327,9 +382,10 @@ async def make_scene_image(prompt: str, out_path: Path, size: tuple[int, int],
     out_path.parent.mkdir(parents=True, exist_ok=True)
     provider = provider_name()
 
-    if provider == "gemini":
+    if provider in {"freellm", "gemini"}:
         try:
-            raw = await _gemini_image(prompt, size[0], size[1])
+            raw = await (_freellm_image(prompt, size[0], size[1]) if provider == "freellm"
+                         else _gemini_image(prompt, size[0], size[1]))
             img = Image.open(io.BytesIO(raw)).convert("RGB")
             _polish(img, size).save(out_path, "JPEG", quality=92)
             return {"path": str(out_path), "source": provider}

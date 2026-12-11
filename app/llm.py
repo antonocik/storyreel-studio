@@ -152,6 +152,16 @@ def active_provider() -> str:
     return _LAST_PROVIDER["name"]
 
 
+def provider_ready() -> bool:
+    """Whether the configured provider answers right now (probe cached 30 s)."""
+    chosen = _provider()
+    if chosen == "freellm":
+        return freellm_available()
+    if chosen == "ollama":
+        return ollama_available()
+    return True
+
+
 def provider_chain() -> list[str]:
     """Providers to try in order: the configured one, then the fallback."""
     chain = [_provider()]

@@ -2,10 +2,40 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
 FPS = 30
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def ensure_tools() -> None:
+    """Put a bundled ffmpeg on PATH when the system one is missing.
+
+    The container image has no ffmpeg package, so a static build kept in
+    `tools/ffmpeg` (or pointed at by FFMPEG_DIR) is the only way a render works
+    when the server was not started through run.sh.
+    """
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        return
+    from .config import settings
+
+    candidates = [settings.ffmpeg_dir, os.getenv("FFMPEG_DIR", ""),
+                  str(ROOT / "tools" / "ffmpeg")]
+    for candidate in candidates:
+        if candidate and (Path(candidate) / "ffmpeg").exists():
+            os.environ["PATH"] = f"{candidate}{os.pathsep}{os.environ.get('PATH', '')}"
+            return
+    try:  # last resort: the pip wheel that ships static binaries
+        import static_ffmpeg  # type: ignore
+    except Exception:  # noqa: BLE001 - optional dependency
+        return
+    static_ffmpeg.add_paths()
+
+
+ensure_tools()
 
 
 def run(cmd: list[str], cwd: Path | None = None) -> None:

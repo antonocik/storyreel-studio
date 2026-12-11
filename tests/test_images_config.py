@@ -39,10 +39,25 @@ def test_aspect_ratio_snaps_to_the_closest_preset():
 
 def test_unknown_image_provider_falls_back_to_a_free_backend(monkeypatch):
     monkeypatch.setattr(settings, "image_provider", "openai")
+    monkeypatch.setattr(settings, "freellm_api_key", "")
     monkeypatch.setattr(settings, "gemini_api_key", "")
     assert images.provider_name() == "procedural"
     monkeypatch.setattr(settings, "gemini_api_key", "g-key")
     assert images.provider_name() == "gemini"
+
+
+def test_freellm_router_is_the_default_image_backend(monkeypatch):
+    monkeypatch.setattr(settings, "image_provider", "auto")
+    monkeypatch.setattr(settings, "freellm_api_key", "router-key")
+    monkeypatch.setattr(settings, "gemini_api_key", "g-key")
+    assert images.provider_name() == "freellm"
+    assert images.model_name() == settings.freellm_image_model
+
+
+def test_ai_image_mode_means_the_router(monkeypatch):
+    monkeypatch.setattr(settings, "image_provider", "ai")
+    monkeypatch.setattr(settings, "freellm_api_key", "router-key")
+    assert images.provider_name() == "freellm"
 
 
 def test_config_presets_are_complete():
