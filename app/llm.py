@@ -78,7 +78,7 @@ class Story:
 FREE_PROVIDERS = ("ollama", "gemini", "groq")
 
 
-FREE_PROVIDERS = ("auto", "ollama", "gemini", "groq", "offline")
+FREE_PROVIDERS = ("auto", "ollama", "gemini", "groq", "freellm", "offline")
 
 
 def _provider() -> str:
@@ -95,6 +95,8 @@ def _provider() -> str:
         return "gemini"
     if settings.groq_api_key:
         return "groq"
+    if settings.freellm_api_key and freellm_available():
+        return "freellm"
     return "ollama"
 
 
@@ -113,6 +115,28 @@ def ollama_available() -> bool:
         _OLLAMA["up"] = False
     _OLLAMA["checked"] = now
     return bool(_OLLAMA["up"])
+
+
+_FREELM = {"checked": 0.0, "up": False}
+
+
+def freellm_available() -> bool:
+    """Probe the self-hosted FreeLLMAPI router at most once every 30 s.
+
+    Any HTTP answer means the router is up; only a dead port or a timeout means
+    it is not running, and that is the normal case for people who never set it up.
+    """
+    now = time.time()
+    if now - _FREELM["checked"] < 30:
+        return bool(_FREELM["up"])
+    try:
+        with httpx.Client(timeout=1.0) as client:
+            resp = client.get(f"{settings.freellm_base_url.rstrip('/')}/models")
+        _FREELM["up"] = resp.status_code in {200, 401, 403}
+    except Exception:  # noqa: BLE001 - a dead local port is the normal "not installed" case
+        _FREELM["up"] = False
+    _FREELM["checked"] = now
+    return bool(_FREELM["up"])
 
 
 _LAST_PROVIDER = {"name": ""}
@@ -145,6 +169,8 @@ def model_name() -> str:
         return settings.groq_model
     if provider == "ollama":
         return settings.ollama_model
+    if provider == "freellm":
+        return settings.freellm_model
     return ""
 
 
@@ -170,6 +196,12 @@ def _models(provider: str) -> list[str]:
         return [settings.groq_model]
     if provider == "ollama":
         return [settings.ollama_model]
+    if provider == "freellm":
+        # "auto" lets the router pick; the extras only matter if it answers an
+        # error for the strategy instead of failing over on its own.
+        models = [settings.freellm_model]
+        models += [m.strip() for m in settings.freellm_models.split(",") if m.strip()]
+        return list(dict.fromkeys(models))
     return []
 
 
@@ -184,6 +216,10 @@ def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
     if provider == "groq":
         url = settings.groq_base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
+    elif provider == "freellm":
+        url = settings.freellm_base_url.rstrip("/") + "/chat/completions"
+        headers = ({"Authorization": f"Bearer {settings.freellm_api_key}"}
+                   if settings.freellm_api_key else {})
     else:  # ollama exposes an OpenAI-compatible endpoint and wants no credentials
         url = settings.ollama_base_url.rstrip("/") + "/v1/chat/completions"
         headers = {}
@@ -211,8 +247,9 @@ def _busy_error(code: int | str, detail: str = "") -> ScriptError:
         "layanan penulis naskah tidak bisa dihubungi"
     message = (f"Penulis naskah gagal: {hint}"
                + (f" (HTTP {code})" if code else "")
-               + ". Jalankan `ollama serve` (gratis, tanpa kunci) atau isi "
-                 "GEMINI_API_KEY / GROQ_API_KEY yang keduanya punya kuota gratis.")
+               + ". Jalankan `ollama serve` (gratis, tanpa kunci), isi "
+                 "GEMINI_API_KEY / GROQ_API_KEY (kuota gratis), atau hidupkan "
+                 "FreeLLMAPI dan isi FREELM_API_KEY.")
     if detail:
         message += f" Detail: {detail[:160]}"
     return ScriptError(message)
@@ -288,6 +325,10 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                     time.sleep(delay)
                     continue
                 if resp.status_code >= 400:
+                    if provider == "freellm" and resp.status_code == 404:
+                        raise ScriptError(
+                            f"FreeLLMAPI tidak mengenal model {model!r}. Pakai FREELM_MODEL=auto "
+                            "atau model yang ada di dasbor FreeLLMAPI.")
                     if provider == "ollama" and resp.status_code == 404:
                         raise ScriptError(
                             f"Model {model} belum ada di Ollama. Jalankan `ollama pull {model}`, "
@@ -306,6 +347,13 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
             except ScriptError:
                 raise
             except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
+                if provider == "freellm" and isinstance(exc, httpx.TransportError):
+                    # A dead local port will not heal in the next 20 s, so hand
+                    # the request to the next provider instead of retrying it.
+                    raise ScriptError(
+                        f"FreeLLMAPI tidak bisa dihubungi di {settings.freellm_base_url}. "
+                        "Jalankan routernya (docker) atau set FREELM_BASE_URL ke instance Anda."
+                    ) from exc
                 last_code, last_detail = "", f"{type(exc).__name__}: {exc}"
                 log.warning("llm: %s transport error: %s", model, exc)
                 time.sleep(min(4 + attempt * 5, 20))

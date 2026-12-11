@@ -125,6 +125,12 @@ class Settings:
     groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:14b")
+    # FreeLLMAPI (github.com/tashfeenahmed/freellmapi) is a self-hosted router
+    # that fans out to dozens of free tiers behind one OpenAI-compatible /v1.
+    freellm_base_url: str = os.getenv("FREELM_BASE_URL", "http://127.0.0.1:3001/v1")
+    freellm_api_key: str = os.getenv("FREELM_API_KEY", "")
+    freellm_model: str = os.getenv("FREELM_MODEL", "auto")
+    freellm_models: str = os.getenv("FREELM_MODELS", "")
     image_provider: str = os.getenv("IMAGE_PROVIDER", "auto")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
     gemini_base_url: str = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")

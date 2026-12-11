@@ -173,6 +173,102 @@ def test_ollama_request_carries_no_credentials(monkeypatch):
     assert payload["model"] == "llama3.2"
 
 
+def test_freellm_request_uses_the_router_v1_endpoint(monkeypatch):
+    monkeypatch.setattr(settings, "freellm_base_url", "http://127.0.0.1:3001/v1")
+    monkeypatch.setattr(settings, "freellm_api_key", "freellm-abc")
+    url, headers, payload = llm._request_spec(
+        "freellm", "auto", [{"role": "user", "content": "hi"}], 0.9, 100)
+    assert url == "http://127.0.0.1:3001/v1/chat/completions"
+    assert headers["Authorization"] == "Bearer freellm-abc"
+    assert payload["model"] == "auto"
+
+
+def test_freellm_models_include_the_configured_extras(monkeypatch):
+    monkeypatch.setattr(settings, "freellm_model", "auto")
+    monkeypatch.setattr(settings, "freellm_models", "auto:fast, auto:smart, auto")
+    assert llm._models("freellm") == ["auto", "auto:fast", "auto:smart"]
+
+
+def test_auto_uses_freellm_when_the_router_is_up(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "freellm_api_key", "freellm-abc")
+    monkeypatch.setattr(llm, "ollama_available", lambda: False)
+    monkeypatch.setattr(llm, "freellm_available", lambda: True)
+    assert llm.provider_name() == "freellm"
+
+
+def test_auto_skips_freellm_without_a_key(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "freellm_api_key", "")
+    monkeypatch.setattr(llm, "ollama_available", lambda: False)
+    assert llm.provider_name() == "ollama"
+
+
+def test_dead_freellm_port_hands_over_to_the_next_provider(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "freellm")
+    monkeypatch.setattr(settings, "llm_fallback", "gemini")
+    monkeypatch.setattr(settings, "freellm_base_url", "http://127.0.0.1:9/v1")
+    monkeypatch.setattr(settings, "freellm_api_key", "freellm-abc")
+    monkeypatch.setattr(settings, "gemini_api_key", "g-key")
+    monkeypatch.setattr(settings, "gemini_text_model", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(settings, "gemini_text_fallbacks", "")
+    seen = []
+
+    def handler(url, payload=None):
+        seen.append(url)
+        if "freellm" in url or url.startswith("http://127.0.0.1:9"):
+            raise httpx.ConnectError("connection refused")
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Halo"}]}}]})
+
+    _fake_transport(monkeypatch, handler)
+    assert llm._chat([{"role": "user", "content": "hi"}], retries=1) == "Halo"
+    assert len(seen) == 2
+
+
+def test_freellm_router_answers_over_real_http(monkeypatch):
+    import json as jsonlib
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802 - http.server naming
+            length = int(self.headers.get("content-length", 0))
+            body = jsonlib.loads(self.rfile.read(length) or b"{}")
+            seen["path"] = self.path
+            seen["auth"] = self.headers.get("authorization")
+            seen["model"] = body.get("model")
+            payload = jsonlib.dumps({"choices": [{"message": {"content": "Halo"}}]}).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        port = server.server_address[1]
+        monkeypatch.setattr(settings, "llm_provider", "freellm")
+        monkeypatch.setattr(settings, "llm_fallback", "")
+        monkeypatch.setattr(settings, "freellm_base_url", f"http://127.0.0.1:{port}/v1")
+        monkeypatch.setattr(settings, "freellm_api_key", "freellm-test")
+        monkeypatch.setattr(settings, "freellm_model", "auto")
+        assert llm._chat([{"role": "user", "content": "hi"}], retries=1) == "Halo"
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert seen == {"path": "/v1/chat/completions", "auth": "Bearer freellm-test", "model": "auto"}
+
+
 def test_groq_request_uses_a_bearer_key(monkeypatch):
     monkeypatch.setattr(settings, "groq_base_url", "https://api.groq.com/openai/v1")
     monkeypatch.setattr(settings, "groq_api_key", "gsk-test")
