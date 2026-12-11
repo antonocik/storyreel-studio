@@ -162,7 +162,16 @@ the user to start it. Default model is `qwen2.5:14b` (best Indonesian prose, ~3.
 tok/s on 4 CPU cores); `qwen2.5:7b` is ~1.7x faster but rougher, and `llama3.2` (3B)
 is lighter still. `gemma2:9b` writes nice prose but drifts off-premise, so it is not
 the default. A missing model gets a 404 message naming the exact `ollama pull`
-command. `provider_chain()` appends `LLM_FALLBACK` when set. A 401/403
+command. `provider_chain()` appends `LLM_FALLBACK` when set.
+
+`freellm` is the optional FreeLLMAPI router (github.com/tashfeenahmed/freellmapi):
+an OpenAI-compatible `/v1` on `127.0.0.1:3001` that fans out to dozens of free
+tiers behind one unified key. `freellm_available()` probes
+`{FREELM_BASE_URL}/models` (cached 30 s) and any HTTP answer counts as up; a dead
+port raises at once so the chain moves on instead of burning five retries.
+`FREELM_MODEL=auto` lets the router choose; `FREELM_MODELS` is our own handover.
+
+A 401/403
 or a quota body is permanent and moves to the next provider immediately; 429/5xx are
 retried with backoff. `active_provider()` reports who actually answered, and the
 topbar badge shows that value.

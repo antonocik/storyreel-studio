@@ -64,7 +64,8 @@ aman dijalankan di container yang baru dibangun. Kunci API bisa ditulis di file
 Provider dipilih otomatis dan semuanya gratis:
 
 - **Naskah** — Ollama lokal bila sedang jalan (tanpa kunci), lalu Gemini
-  `gemini-3.5-flash` bila `GEMINI_API_KEY` ada, lalu Groq bila `GROQ_API_KEY` ada.
+  `gemini-3.5-flash` bila `GEMINI_API_KEY` ada, lalu Groq bila `GROQ_API_KEY` ada,
+  lalu FreeLLMAPI bila routernya hidup dan `FREELM_API_KEY` diisi.
   Isi `LLM_FALLBACK` (mis. `gemini`) agar naskah tetap jalan saat provider utama
   menolak permanen — kegagalan permanen langsung dialihkan tanpa menunggu retry.
 - **Gambar** — Gemini `gemini-2.5-flash-image`, satu gambar per babak dengan rasio
@@ -85,6 +86,36 @@ Tidak ada langganan dan tidak ada Pollinations. Urutan `LLM_PROVIDER=auto`:
 2. **Gemini** (`GEMINI_API_KEY`, kuota gratis tanpa kartu kredit dari
    aistudio.google.com/apikey) — paling cepat untuk naskah panjang.
 3. **Groq** (`GROQ_API_KEY`, kuota gratis dari console.groq.com/keys).
+4. **FreeLLMAPI** (`FREELM_API_KEY`, router lokal gratis) — lihat bagian di bawah.
+
+## FreeLLMAPI: puluhan kuota gratis di balik satu endpoint
+
+[FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) adalah router yang
+menggabungkan puluhan kuota gratis (Google, Groq, Cerebras, Mistral, OpenRouter,
+Cloudflare, dan puluhan lainnya) menjadi satu endpoint `OpenAI-compatible`.
+Sekali pasang, aplikasi ini bisa memakainya seperti provider lain:
+
+```bash
+curl -fsSL https://freellmapi.co/install.sh | bash   # butuh Docker
+# buka http://localhost:3001, isi kunci provider di halaman Keys,
+# salin "unified key" dari header halaman Keys
+```
+
+Lalu di `.env`:
+
+```bash
+LLM_PROVIDER=freellm
+FREELM_API_KEY=freellm-xxxxxxxx
+# FREELM_BASE_URL=http://127.0.0.1:3001/v1   (default)
+# FREELM_MODEL=auto                          (auto:fast, auto:smart, atau id model)
+# FREELM_MODELS=auto:fast,auto:smart         (cadangan bila strategi ditolak)
+```
+
+`auto` membuat router memilih model yang masih punya kuota, dan router itu sendiri
+sudah failover antar provider. Kalau routernya mati, aplikasi langsung berpindah ke
+provider berikutnya di rantai tanpa menunggu retry. Versi statis di GitHub Pages
+tidak bisa memakai FreeLLMAPI: halaman HTTPS tidak boleh memanggil
+`http://localhost` dan CORS router hanya mengizinkan origin dasbornya sendiri.
 
 `.env` dibaca dengan `override=True`, jadi nilai di file itu selalu menang atas
 variabel yang kebetulan masih diekspor di shell.
@@ -120,11 +151,15 @@ babak untuk gambar Gemini.
 
 | Variabel | Default | Fungsi |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `auto` | `auto`, `ollama`, `gemini`, `groq`, `offline` |
+| `LLM_PROVIDER` | `auto` | `auto`, `ollama`, `gemini`, `groq`, `freellm`, `offline` |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Server Ollama lokal (tanpa kunci) |
 | `OLLAMA_MODEL` | `qwen2.5:14b` | Model Ollama untuk naskah (`qwen2.5:7b` lebih cepat) |
 | `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
+| `FREELM_BASE_URL` | `http://127.0.0.1:3001/v1` | Endpoint FreeLLMAPI lokal |
+| `FREELM_API_KEY` | – | Unified key dari dasbor FreeLLMAPI |
+| `FREELM_MODEL` | `auto` | `auto`, `auto:fast`, `auto:smart`, atau id model |
+| `FREELM_MODELS` | – | Cadangan model, dipisah koma |
 | `GEMINI_API_KEY` | – | Kunci Google AI Studio (kuota gratis); juga mengaktifkan gambar AI |
 | `GEMINI_TEXT_MODEL` | `gemini-3.5-flash` | Model penulis naskah Gemini |
 | `GEMINI_IMAGE_MODEL` | `gemini-2.5-flash-image` | Model gambar per babak |
