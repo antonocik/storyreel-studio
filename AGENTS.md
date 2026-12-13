@@ -38,32 +38,30 @@ curl -s -X POST localhost:12000/api/jobs -H 'Content-Type: application/json' \
 curl -s localhost:12000/api/jobs/<id>
 ```
 
-`image_mode: "procedural"` renders in seconds; `"ai"` calls Gemini
-(`gemini-2.5-flash-image`, ~10 s per image) and falls back to the procedural
-painter whenever the call fails.
+`image_mode: "procedural"` renders in seconds; `"ai"` calls Pollinations
+(`image.pollinations.ai`, one image per 45 s on the anonymous tier) and falls back
+to the procedural painter whenever the call fails.
 
-Set `GEMINI_API_KEY` to use Gemini for both script and images. Without any key the
-app still runs: scripts go to a local Ollama (see the LLM routing section) and every
-frame is procedural art. `GEMINI_BASE_URL` lets tests point at a stub server.
+No API key is needed anywhere: scripts and images both come from Pollinations (see
+the LLM routing section). `POLLINATIONS_TEXT_URL` and `POLLINATIONS_IMAGE_URL` let
+tests point at a stub server.
 
 ## This container (no root)
 
 The LLM toolchain lives in `/workspace/tools`; system packages come from `apt-get`:
 
-- `tools/ollama/bin/ollama` with `OLLAMA_MODELS=/workspace/tools/models` (qwen2.5:14b
-  default, qwen2.5:7b faster). Start it as `OLLAMA_ORIGINS='*' OLLAMA_KEEP_ALIVE=10m
-  ollama serve`; the origin wildcard is what lets the GitHub-Pages edition talk to it
-  from the browser. Load only one model at a time: 14b + 9b + 7b together exceed the
-  15 GB RAM and the container restarts.
+- No local model is required any more: the app calls Pollinations over HTTPS, so
+  `tools/ollama` and `tools/models` are dead weight unless you keep them for other
+  work.
 - `ffmpeg` + `ffprobe` from `apt-get install -y ffmpeg` (they land in `/usr/bin` and
   are found on `PATH`). A missing binary fails every job at the preflight check.
 
 ## Layout
 
 - `app/config.py` — voices, styles, aspect presets, env-driven `Settings`.
-- `app/llm.py` — Ollama/Gemini/Groq chat transport, story outline +
-  batched narration, JSON salvage, manual-script parsing, description builder.
-- `app/images.py` — Gemini image fetch with rate gate, procedural fallback
+- `app/llm.py` — Pollinations chat transport, story outline + batched narration,
+  JSON salvage, manual-script parsing, description builder.
+- `app/images.py` — Pollinations image fetch with rate gate, procedural fallback
   painter, cover-crop helper.
 - `app/tts.py` — edge-tts synthesis with word boundaries and punctuation restore.
 - `app/subtitles.py` — cue grouping, ASS (burn-in) and SRT writers.
@@ -101,7 +99,7 @@ The LLM toolchain lives in `/workspace/tools`; system packages come from `apt-ge
   not paths.
 - Free models regularly answer 503/502/429 and `402` with the wait in the body.
   `_chat` retries those, honours "Retry after Ns", then tries the next model in
-  `GEMINI_TEXT_FALLBACKS`; `_top_up` extends short chapters. Without that,
+  `POLLINATIONS_MODELS`; `_top_up` extends short chapters. Without that,
   chapters silently end up at 40 words instead of 150.
 - The model's JSON is unreliable: it truncates mid-string, appends one bracket too
   many, or embeds stray quotes. `_extract_json` repairs all three (`_close_json`,
@@ -150,69 +148,34 @@ The GitHub App token available in this environment is read-only, so pushes need 
 PAT supplied at run time (`git -c credential.helper=…`); never store it in
 `.git/config` or commit it.
 
-## Naskah (LLM) routing
+## Naskah & gambar: Pollinations
 
-Everything is free: no Pollinations, no paid key, no OpenAI. `openai` is not a
-provider any more — a leftover `LLM_PROVIDER=openai` or `IMAGE_PROVIDER=openai`
-degrades to the free chain instead of failing. `app/llm.py` resolves
-`LLM_PROVIDER=auto` to the first usable free backend — `ollama_available()` probes
-`GET {OLLAMA_BASE_URL}/api/tags` (cached 30 s, 1 s timeout), then `GEMINI_API_KEY`,
-then `GROQ_API_KEY`, and finally falls back to `ollama` so the error message tells
-the user to start it. Default model is `qwen2.5:14b` (best Indonesian prose, ~3.5
-tok/s on 4 CPU cores); `qwen2.5:7b` is ~1.7x faster but rougher, and `llama3.2` (3B)
-is lighter still. `gemma2:9b` writes nice prose but drifts off-premise, so it is not
-the default. A missing model gets a 404 message naming the exact `ollama pull`
-command. `provider_chain()` appends `LLM_FALLBACK` when set.
+Everything is free and keyless: `app/llm.py` and `app/images.py` talk to
+Pollinations' anonymous tier. There is no API key anywhere and no local model to
+install. `LLM_PROVIDER` accepts `pollinations` (default) or `offline`; retired
+values (`gemini`, `groq`, `freellm`, `ollama`, `openai`) degrade to `pollinations`
+with a warning. `IMAGE_PROVIDER` accepts `pollinations` (default) or `procedural`.
 
-`freellm` is the optional FreeLLMAPI router (github.com/tashfeenahmed/freellmapi):
-an OpenAI-compatible `/v1` that fans out to dozens of free
-tiers behind one unified key. `FREELLM_BASE_URL` has no default on purpose: an
-empty address keeps the provider out of the chain, so the app never contacts a
-host the user did not name (the Web Edition field starts empty for the same
-reason). `freellm_status()` probes
-`{FREELLM_BASE_URL}/models` (cached 30 s) *with* the unified key and returns
-`ok` (200), `key` (401/403: router up, `FREELLM_API_KEY` missing or rejected) or
-`down` (nothing answers). The key has to be sent, because `/v1/models` answers 401
-anonymously and an unauthenticated probe cannot tell a working setup from a wrong
-key. `/api/options` exposes that state as `llm_state`, and the UI turns the Naskah
-and Gambar badges red with a hint instead of failing later at script time.
-`freellm_available()` is just `status == "ok"`, and a dead port raises at once so
-the chain moves on instead of burning five retries.
-`FREELLM_MODEL=kilo-auto/free` is the default because it is the routed id that
-keeps answering; the `auto:*` aliases can land on guard models that reject a plain
-chat request, and `kilo-auto/free` upstream reports itself as
-`reflection/beam-contributor` (the router records that drift in `served_model`).
-`FREELLM_MODELS` is our own handover, tried only if the router refuses the first
-id. Never send `response_format` through the router: it drops the request for any
-model that does not support it.
+Text goes to `POST {POLLINATIONS_TEXT_URL}` (default
+`https://text.pollinations.ai/openai`) with an OpenAI chat body; the reply is
+`choices[0].message.content`. `POLLINATIONS_MODEL` defaults to `openai-fast`
+(aliases: `openai`, `gpt-oss`, `gpt-oss-20b`, `ovh-reasoning`), and
+`POLLINATIONS_MODELS` lists extra ids tried after it. `pollinations_status()`
+probes `GET {POLLINATIONS_MODELS_URL}` (cached 30 s, 4 s timeout); `/api/options`
+exposes it as `llm_state`/`llm_ready`.
 
-Images ride the same router: `IMAGE_PROVIDER=freellm` posts to
-`{FREELLM_BASE_URL}/images/generations` with `response_format: b64_json` and
-`size: WxH`, and any refusal falls through to procedural art. `auto` now means
-freellm, then Gemini, then procedural — the order is in `images.provider_name()`,
-and `tests/test_images_config.py` pins it.
+The free tier allows one text reply and one image per 45 seconds per IP. A 402
+carries "Retry after Ns" in the body (not a header), so `_sleep_for()` parses it
+and `_retry_delay()` does the same for images; both wait instead of failing.
+`IMAGE_MIN_INTERVAL` defaults to 45 to stay inside the limit. Images come from
+`GET {POLLINATIONS_IMAGE_URL}/{urlencoded prompt}` with `width`, `height`,
+`nologo=true`, `seed`, and `referrer`; the seed is a SHA-1 prefix reduced modulo
+2^31-1 because larger seeds get a 400. Any refusal falls through to procedural art,
+so a render never aborts.
 
-`app/render.py::ensure_tools()` puts a static ffmpeg on `PATH` before any subprocess
-runs: this container has no ffmpeg package, so `FFMPEG_DIR` (or a `tools/ffmpeg`
-folder) is what makes a render work when uvicorn was started without `run.sh`.
-
-A 401/403
-or a quota body is permanent and moves to the next provider immediately; 429/5xx are
-retried with backoff. `active_provider()` reports who actually answered, and the
-topbar badge shows that value.
-
-Gemini free tiers drain one model at a time, so `_models()` lists the configured
-model first and then `GEMINI_TEXT_FALLBACKS` (default
-`gemini-3.5-flash-lite,gemini-flash-latest`). A drained or retired model hands over
-to the next model before the provider is given up; only 401/403 stop at once,
-because a rejected key fails on every model. `gemini-3.5-flash` is paid-tier on a
-free key (429 `RESOURCE_EXHAUSTED`), so `.env` here points `GEMINI_TEXT_MODEL` at
-`gemini-3.5-flash-lite`. Some models answer `thinkingConfig` with a bare
-`400 INVALID_ARGUMENT`, so a Gemini 400 is retried once without it on the same
-attempt — not as a separate retry, or the retry budget runs out.
-
-Ollama is spoken to over its OpenAI-compatible `/v1/chat/completions` with no
-Authorization header; Gemini keeps its native `generateContent` shape.
+A 401/403 or a quota body is permanent and moves to the next provider/model
+immediately; 429/5xx are retried with backoff. `active_provider()` reports who
+actually answered, and the topbar badge shows that value.
 
 `app/config.py` calls `load_dotenv(ROOT/".env", override=True)`: the repo `.env`
 wins over exported shell variables, because a stale `LLM_PROVIDER` in the

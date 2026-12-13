@@ -293,12 +293,11 @@ async def run_job(job: Job, payload: dict[str, Any], progress: Progress) -> None
         sources.add(result["source"])
         art_paths.append(Path(result["path"]))
         pct = 8 + (i + 1) / len(story.scenes) * 40
-        label = {"freellm": "AI FreeLLMAPI", "gemini": "AI Gemini"}.get(result["source"],
-                                                                        "latar sinematik")
+        label = "AI Pollinations" if result["source"] == "pollinations" else "latar sinematik"
         progress("art", pct, f"Visual babak {i + 1}/{len(story.scenes)} siap ({label}).")
 
     if image_mode != "procedural" and sources == {"procedural"}:
-        progress("art", 48, "Semua babak memakai latar sinematik: router gambar tidak "
+        progress("art", 48, "Semua babak memakai latar sinematik: Pollinations tidak "
                             "memberi gambar. Pilih “Latar sinematik instan” agar tidak menunggu.")
 
     # 3. narration ------------------------------------------------------

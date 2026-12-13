@@ -10,11 +10,11 @@ from app.config import settings  # noqa: E402 - imported after the data dir is s
 
 
 @pytest.fixture(autouse=True)
-def _no_local_provider_keys(monkeypatch):
+def _no_remote_provider_state(monkeypatch):
     """Keep provider routing tests independent of the developer's .env."""
-    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "llm_provider", "pollinations")
     monkeypatch.setattr(settings, "llm_fallback", "")
-    monkeypatch.setattr(settings, "freellm_base_url", "")
-    monkeypatch.setattr(settings, "freellm_api_key", "")
-    monkeypatch.setattr(settings, "gemini_api_key", "")
-    monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "pollinations_model", "openai-fast")
+    monkeypatch.setattr(settings, "pollinations_models", "")
+    monkeypatch.setattr(settings, "pollinations_image_model", "")
+    monkeypatch.setattr(settings, "image_provider", "pollinations")

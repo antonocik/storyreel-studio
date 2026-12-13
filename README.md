@@ -56,79 +56,36 @@ final) — itu tetap butuh aplikasi Python di bawah.
 ## Cara menjalankan
 
 ```bash
-export GEMINI_API_KEY=...            # https://aistudio.google.com/apikey
 ./run.sh                             # http://localhost:12000
 ```
 
 `run.sh` menyiapkan `.venv` + dependensi dan memasang `ffmpeg` bila belum ada, jadi
-aman dijalankan di container yang baru dibangun. Kunci API bisa ditulis di file
-`.env` (lihat `.env.example`), misalnya `GEMINI_API_KEY=...`.
+aman dijalankan di container yang baru dibangun. Tidak ada API key yang perlu diisi:
+semua AI memakai Pollinations yang anonim dan gratis.
 
-Provider dipilih otomatis dan semuanya gratis:
+Semua AI gratis dan tanpa kunci:
 
-- **Naskah** — Ollama lokal bila sedang jalan (tanpa kunci), lalu Gemini
-  `gemini-3.5-flash` bila `GEMINI_API_KEY` ada, lalu Groq bila `GROQ_API_KEY` ada,
-  lalu FreeLLMAPI bila routernya hidup dan `FREELLM_API_KEY` diisi.
-  Isi `LLM_FALLBACK` (mis. `gemini`) agar naskah tetap jalan saat provider utama
-  menolak permanen — kegagalan permanen langsung dialihkan tanpa menunggu retry.
-- **Gambar** — FreeLLMAPI `/v1/images/generations`, satu gambar per babak dengan
-  rasio mengikuti format video; kalau router menolak, otomatis jatuh ke
-  "latar sinematik instan" yang digambar lokal dengan Pillow. `IMAGE_PROVIDER=gemini`
-  memakai `gemini-2.5-flash-image` bila Anda lebih suka kunci Google sendiri.
+- **Naskah** — Pollinations `POST https://text.pollinations.ai/openai`
+  (OpenAI-compatible), model `openai-fast`.
+- **Gambar** — Pollinations `GET https://image.pollinations.ai/prompt/{prompt}`, satu
+  gambar per babak dengan rasio mengikuti format video; babak yang ditolak otomatis
+  jatuh ke "latar sinematik instan" yang digambar lokal dengan Pillow.
 - **Suara** — `edge-tts` (gratis, puluhan bahasa, termasuk id-ID Ardi & Gadis).
 - **Render** — ffmpeg lokal.
 
-## Penulis naskah: semua gratis
+## Penulis naskah & gambar: Pollinations
 
-Tidak ada langganan. Urutan `LLM_PROVIDER=auto`:
+Pollinations adalah satu-satunya backend AI: gratis, tanpa pendaftaran, tanpa kartu
+kredit, dan tanpa API key. Batas anonimnya satu balasan teks dan satu gambar tiap
+45 detik per IP; aplikasi menunggu `Retry-After` alih-alih langsung gagal.
 
-1. **Ollama lokal** — tanpa kunci sama sekali. Pasang dari ollama.com, jalankan
-   `ollama serve`, lalu `ollama pull qwen2.5:14b` (default, ±9 GB; prosa Indonesia
-   paling rapi, ±8 menit untuk 2 babak pendek di CPU 4 core). Kalau mesin terbatas,
-   `OLLAMA_MODEL=qwen2.5:7b` (±4,7 GB, ±6 tok/detik) jauh lebih cepat meski prosanya
-   lebih kasar.
-2. **Gemini** (`GEMINI_API_KEY`, kuota gratis tanpa kartu kredit dari
-   aistudio.google.com/apikey) — paling cepat untuk naskah panjang.
-3. **Groq** (`GROQ_API_KEY`, kuota gratis dari console.groq.com/keys).
-4. **FreeLLMAPI** (`FREELLM_BASE_URL` + `FREELLM_API_KEY`, router gratis milik Anda) —
-   lihat bagian di bawah.
+`LLM_PROVIDER` menerima `pollinations` (default) atau `offline` (tempel naskah
+sendiri tanpa memanggil jaringan). Nilai lama seperti `gemini`, `groq`, `freellm`,
+atau `ollama` otomatis dialihkan ke `pollinations`.
 
-## FreeLLMAPI: puluhan kuota gratis di balik satu endpoint
-
-[FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) adalah router yang
-menggabungkan puluhan kuota gratis (Google, Groq, Cerebras, Mistral, OpenRouter,
-Cloudflare, dan puluhan lainnya) menjadi satu endpoint `OpenAI-compatible`.
-Sekali pasang, aplikasi ini bisa memakainya seperti provider lain:
-
-Jalankan routernya di mesin atau VPS Anda, buka dasbornya, isi kunci provider gratis
-di halaman Keys, lalu salin "unified key" dari header halaman itu.
-
-Lalu di `.env`, sebutkan alamat instance Anda sendiri:
-
-```bash
-LLM_PROVIDER=freellm
-FREELLM_BASE_URL=https://alamat-router-anda/v1
-FREELLM_API_KEY=freellm-xxxxxxxx
-# FREELLM_MODEL=kilo-auto/free                (auto:fast, auto:smart, atau id model)
-# FREELLM_MODELS=gpt-oss-20b,gpt-oss-120b     (cadangan bila model ditolak)
-IMAGE_PROVIDER=freellm                        # gambar juga lewat router
-```
-
-`FREELLM_BASE_URL` sengaja tidak punya nilai bawaan: kosong berarti provider ini
-tidak dipakai dan tidak ada host yang dihubungi. Aplikasi tidak pernah menebak
-alamat router Anda.
-
-`kilo-auto/free` adalah model yang paling jarang ditolak; alias `auto:*` boleh
-dipakai tetapi bisa mendarat di model yang tidak menerima permintaan biasa.
-Router itu sendiri sudah failover antar provider. Kalau routernya mati, aplikasi
-langsung berpindah ke provider berikutnya di rantai tanpa menunggu retry.
-
-Versi statis di GitHub Pages bisa memakai router yang sama — tempel alamat instance
-Anda di kolom "Alamat router" — tetapi router harus mengizinkan origin halaman:
-tambahkan `https://antonocik.github.io` ke `DASHBOARD_ORIGINS` di `.env` router.
-Kalau routernya di komputer yang sama dengan browser, setujui juga permintaan akses
-jaringan lokal Chrome. Di aplikasi Python tidak ada keduanya karena router dipanggil
-oleh server.
+Endpoint bisa diarahkan ke instance sendiri lewat `POLLINATIONS_TEXT_URL`,
+`POLLINATIONS_MODELS_URL`, dan `POLLINATIONS_IMAGE_URL`. `POLLINATIONS_MODELS`
+berisi daftar model cadangan (dipisah koma) bila model utama ditolak.
 
 `.env` dibaca dengan `override=True`, jadi nilai di file itu selalu menang atas
 variabel yang kebetulan masih diekspor di shell.
@@ -157,31 +114,25 @@ Durasi ≈ `jumlah babak × kata per babak ÷ 155 kata/menit`.
 | 60 menit | 32 | 290 |
 | 120 menit | 40 | 465 (naikkan `max` slider di server) |
 
-Waktu render kira-kira 1× durasi video untuk 1080p di CPU, ditambah ±4–10 detik per
-babak untuk gambar AI dari router.
+Waktu render kira-kira 1× durasi video untuk 1080p di CPU, ditambah ±45 detik per
+babak untuk gambar AI Pollinations (batas gratis), atau nyaris nol bila memakai
+`IMAGE_PROVIDER=procedural`.
 
 ## Konfigurasi (environment variable)
 
 | Variabel | Default | Fungsi |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `auto` | `auto`, `ollama`, `gemini`, `groq`, `freellm`, `offline` |
-| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Server Ollama lokal (tanpa kunci) |
-| `OLLAMA_MODEL` | `qwen2.5:14b` | Model Ollama untuk naskah (`qwen2.5:7b` lebih cepat) |
-| `GROQ_API_KEY` | – | Kunci Groq (kuota gratis) |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model Groq |
-| `FREELLM_BASE_URL` | *(kosong)* | Alamat instance FreeLLMAPI Anda; kosong = provider mati |
-| `FREELLM_API_KEY` | – | Unified key dari dasbor FreeLLMAPI |
-| `FREELLM_MODEL` | `kilo-auto/free` | `auto`, `auto:fast`, `auto:smart`, atau id model |
-| `FREELLM_MODELS` | `gpt-oss-20b,gpt-oss-120b` | Cadangan model, dipisah koma |
-| `FREELLM_IMAGE_MODEL` | `auto` | Model gambar di router (`/v1/images/generations`) |
-| `GEMINI_API_KEY` | – | Kunci Google AI Studio (kuota gratis); juga mengaktifkan gambar AI |
-| `GEMINI_TEXT_MODEL` | `gemini-3.5-flash` | Model penulis naskah Gemini |
-| `GEMINI_IMAGE_MODEL` | `gemini-2.5-flash-image` | Model gambar per babak |
-| `GEMINI_IMAGE_SIZE` | – | `1K`/`2K`/`4K` bila model mendukung |
-| `GEMINI_THINKING_BUDGET` | `0` | Token "thinking" untuk naskah; `0` = mati |
-| `LLM_FALLBACK` | – | Provider cadangan bila provider utama menolak permanen |
-| `IMAGE_PROVIDER` | `freellm` | `freellm`, `gemini`, `procedural`; `auto` = freellm lalu Gemini lalu prosedural |
-| `IMAGE_MIN_INTERVAL` | `7` | Jeda antar permintaan gambar (detik) |
+| `LLM_PROVIDER` | `pollinations` | `pollinations` atau `offline` (tanpa jaringan) |
+| `POLLINATIONS_TEXT_URL` | `https://text.pollinations.ai/openai` | Endpoint naskah (OpenAI-compatible) |
+| `POLLINATIONS_MODELS_URL` | `https://text.pollinations.ai/models` | Endpoint daftar model untuk cek koneksi |
+| `POLLINATIONS_MODEL` | `openai-fast` | Model penulis naskah |
+| `POLLINATIONS_MODELS` | *(kosong)* | Model cadangan, dipisah koma |
+| `POLLINATIONS_IMAGE_URL` | `https://image.pollinations.ai/prompt` | Endpoint gambar per babak |
+| `POLLINATIONS_IMAGE_MODEL` | *(kosong)* | Model gambar; kosong = bawaan endpoint |
+| `POLLINATIONS_REFERRER` | `storyreel-studio` | Parameter `referrer` yang dikirim ke endpoint gambar |
+| `LLM_FALLBACK` | – | `offline` bila ingin berhenti alih-alih memanggil jaringan |
+| `IMAGE_PROVIDER` | `pollinations` | `pollinations` atau `procedural` |
+| `IMAGE_MIN_INTERVAL` | `45` | Jeda antar permintaan gambar (detik), mengikuti batas gratis |
 | `MAX_SCENES` | `80` | Batas jumlah babak |
 | `FFMPEG_DIR` | – | Folder berisi biner `ffmpeg`/`ffprobe` statis bila sistem tidak punya |
 
@@ -234,8 +185,8 @@ tempo bicara asli (lebih lambat, butuh satu berkas subtitle tambahan).
 
 | Pesan | Penyebab | Tindakan |
 | --- | --- | --- |
-| `layanan penulis naskah sedang sibuk (HTTP 503)` | endpoint naskah gratis sedang down/penuh | aplikasi sudah mencoba ulang otomatis (6s→12s→24s→45s) lalu pindah model; kalau tetap gagal, tunggu ±1 menit atau pasang `GEMINI_API_KEY` |
-| `kuota penulis naskah penuh (HTTP 402)` | batas gratis 1 balasan/45 detik per IP | aplikasi menunggu sesuai petunjuk server lalu melanjutkan; naskah panjang akan terasa lambat |
+| `layanan Pollinations sedang sibuk (HTTP 503)` | endpoint naskah gratis sedang down/penuh | aplikasi sudah mencoba ulang otomatis (6s→12s→24s→45s) lalu pindah model; kalau tetap gagal, tunggu ±1 menit |
+| `batas gratis Pollinations terpakai (HTTP 402)` | batas gratis 1 balasan dan 1 gambar/45 detik per IP | aplikasi menunggu `Retry-After` lalu melanjutkan; naskah panjang akan terasa lambat |
 | `ffmpeg, ffprobe tidak ditemukan` | container di-rebuild | `./run.sh` (coba apt, lalu ffmpeg statis lewat pip) atau `apt-get install ffmpeg` |
 | halaman tidak terbuka / 503 dari browser | server belum jalan | jalankan `./run.sh`, cek `curl localhost:12000/api/health` |
 
