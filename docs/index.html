@@ -525,8 +525,8 @@
 
     <div class="actions mt stage-actions">
       <button class="primary" id="play" disabled>Putar</button>
+      <button id="downloadVideo" disabled>Unduh video</button>
       <button id="stop" disabled>Berhenti</button>
-      <button id="record" disabled>Rekam .webm</button>
       <button class="ghost" id="srt" disabled>Unduh SRT</button>
       <button class="ghost" id="script" disabled>Unduh naskah</button>
       <button class="ghost" id="thumb" disabled>Thumbnail</button>
@@ -601,6 +601,8 @@
     art: new Map(),
     music: null,
     recorder: null,
+    lastVideo: null,
+    prep: null,
   };
 
   // ---------------------------------------------------------------- helpers
@@ -1213,6 +1215,7 @@
     $("#play").disabled = !state.scenes.length;
     $("#stop").disabled = true;
     $("#bar").style.width = "0%";
+    $("#status").textContent = "Berhenti. Tekan Putar untuk mengulang.";
     drawPreview();
     updateMeta();
   }
@@ -1436,7 +1439,8 @@ Return ONLY this JSON and nothing else:
     renderChapters();
     updateMeta();
     drawPreview();
-    ["#play", "#record", "#srt", "#script", "#thumb"].forEach((sel) => { $(sel).disabled = false; });
+    state.lastVideo = null;
+    ["#play", "#downloadVideo", "#srt", "#script", "#thumb"].forEach((sel) => { $(sel).disabled = false; });
     $("#stageEmpty").style.display = "none";
     $("#llmBadge").textContent = source;
     $("#status").textContent = `Siap: ${state.scenes.length} babak, ${words(state.scenes.map((scene) => scene.narration).join(" ")).length} kata.`;
@@ -1534,6 +1538,7 @@ Return ONLY this JSON and nothing else:
         scene.heading = heading.value;
         scene.narration = body.value;
         count.textContent = `${words(body.value).length} kata`;
+        state.lastVideo = null;
         updateMeta();
         if (!state.playing) drawPreview();
       };
@@ -1612,11 +1617,12 @@ Return ONLY this JSON and nothing else:
     return head + state.scenes.map((scene, i) => `BABAK ${i + 1} · ${scene.heading}\n${scene.narration}`).join("\n\n") + "\n";
   }
 
-  async function record() {
-    if (!state.scenes.length || state.recording) return;
-    if (!window.MediaRecorder) { toast("Browser ini tidak mendukung MediaRecorder."); return; }
+  async function recordVideo() {
+    if (!state.scenes.length || state.recording) return false;
+    if (!window.MediaRecorder) { toast("Browser ini tidak mendukung MediaRecorder."); return false; }
     state.recording = true;
-    $("#record").disabled = true;
+    $("#downloadVideo").disabled = true;
+    $("#downloadVideo").textContent = "Merekam…";
     $("#recDot").classList.add("on");
     const music = startMusic();
     const stream = stage.captureStream(30);
@@ -1628,16 +1634,34 @@ Return ONLY this JSON and nothing else:
     state.recorder = recorder;
     recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
     recorder.onstop = () => {
-      download(new Blob(chunks, { type: "video/webm" }), `${slug(state.story.title)}.webm`);
+      state.lastVideo = new Blob(chunks, { type: "video/webm" });
+      download(state.lastVideo, `${slug(state.story.title)}.webm`);
       $("#recDot").classList.remove("on");
-      $("#record").disabled = false;
+      $("#downloadVideo").disabled = false;
+      $("#downloadVideo").textContent = "Unduh video";
       state.recording = false;
       state.recorder = null;
-      toast("Rekaman diunduh: musik + subtitle, tanpa suara narator.");
+      toast("Video diunduh: musik + subtitle, tanpa suara narator.");
     };
     recorder.start(500);
     await play();
     setTimeout(() => { if (recorder.state !== "inactive") recorder.stop(); }, 900);
+    return true;
+  }
+
+  // The recording is kept in memory, so a second click downloads the same file
+  // instead of re-rendering the whole story.
+  async function downloadVideo() {
+    if (!state.scenes.length) { toast("Buat cerita dulu."); return; }
+    if (state.recording) { toast("Rekaman sedang berjalan…"); return; }
+    if (state.lastVideo) {
+      download(state.lastVideo, `${slug(state.story.title)}.webm`);
+      return;
+    }
+    $("#downloadVideo").textContent = "Menyiapkan…";
+    toast("Merekam video penuh (durasi mengikuti cerita)…");
+    const started = await recordVideo();
+    if (!started) $("#downloadVideo").textContent = "Unduh video";
   }
 
   // ---------------------------------------------------------------- wiring
@@ -1706,11 +1730,14 @@ Return ONLY this JSON and nothing else:
     $("#demo").addEventListener("click", () => { $("#premise").value = SAMPLES[0]; $("#premise").focus(); });
     $("#play").addEventListener("click", play);
     $("#stop").addEventListener("click", stop);
-    $("#record").addEventListener("click", record);
+    $("#downloadVideo").addEventListener("click", downloadVideo);
     $("#srt").addEventListener("click", () => download(new Blob([buildSrt()], { type: "text/plain;charset=utf-8" }), `${slug(state.story.title)}.srt`));
     $("#script").addEventListener("click", () => download(new Blob([buildScript()], { type: "text/plain;charset=utf-8" }), `${slug(state.story.title)}.txt`));
     $("#thumb").addEventListener("click", () => stage.toBlob((blob) => download(blob, `${slug(state.story.title)}-thumb.png`), "image/png"));
-    ["#style", "#language"].forEach((sel) => $(sel).addEventListener("change", () => { if (!state.playing) drawPreview(); }));
+    ["#style", "#language"].forEach((sel) => $(sel).addEventListener("change", () => {
+      state.lastVideo = null;
+      if (!state.playing) drawPreview();
+    }));
     window.addEventListener("beforeunload", () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); });
   }
 

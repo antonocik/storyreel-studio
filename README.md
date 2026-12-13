@@ -35,7 +35,9 @@ latar prosedural, jadi hasilnya tetap konsisten tanpa kunci gambar.
 
 Versi statis berjalan penuh di browser tanpa server: naskah dan latar dari
 Pollinations, narasi lewat Web Speech API, subtitle karaoke, dan rekaman `.webm`
-via MediaRecorder.
+via MediaRecorder. Tombol **Unduh video** di sebelah **Putar** merekam seluruh
+cerita lalu menyimpan berkasnya; klik kedua mengunduh ulang berkas yang sama
+tanpa merekam lagi.
 
 Naskah dan gambar memakai **Pollinations** — 100% gratis, tanpa kunci, tanpa
 pendaftaran, dan tanpa kartu kredit. Batas gratisnya satu balasan dan satu gambar
