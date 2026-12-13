@@ -158,7 +158,8 @@ def model_name() -> str:
     return settings.pollinations_model if _provider() == "pollinations" else ""
 
 
-BUSY_STATUSES = {429, 500, 502, 503, 504}
+# 402 is the anonymous Pollinations free-limit reply; it carries the wait in the body.
+BUSY_STATUSES = {402, 429, 500, 502, 503, 504}
 
 _BUSY_HINTS = {
     402: "batas gratis Pollinations terpakai",
