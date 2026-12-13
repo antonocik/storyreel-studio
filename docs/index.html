@@ -837,7 +837,15 @@
     });
     if (line.length) lines.push(line);
 
-    const shown = lines.slice(-2);
+    // Karaoke window: show the line being spoken plus the one before it, so the
+    // highlight stays on screen while the narration scrolls. Pinning the last
+    // two lines left most of a long scene invisible.
+    let activeLine = 0;
+    if (activeWord >= 0) {
+      lines.forEach((ln, i) => { if (ln[0].index <= activeWord) activeLine = i; });
+    }
+    const first = Math.max(0, Math.min(activeLine - 1, lines.length - 2));
+    const shown = lines.slice(first, first + 2);
     const lineH = 45;
     const baseY = H - 76 - (shown.length - 1) * lineH;
 
@@ -1162,6 +1170,7 @@
     return new Promise((resolve) => {
       let finished = false;
       let boundarySeen = false;
+      let lastBoundary = 0;
       const finish = () => {
         if (finished) return;
         finished = true;
@@ -1172,22 +1181,30 @@
         setTimeout(resolve, 360);
       };
 
-      const narrated = speak(scene, token, (word) => { boundarySeen = true; state.word = word; }, finish);
-      const tail = narrated ? 8 : 0.3;
+      const narrated = speak(scene, token, (word) => {
+        boundarySeen = true;
+        lastBoundary = performance.now();
+        state.word = word;
+      }, finish);
+      const hardStop = state.sceneDur * 3 + 20;
 
       const tick = () => {
         if (finished) return;
         if (token !== state.token) { finished = true; resolve(); return; }
         const t = (performance.now() - state.sceneStart) / 1000;
-        if (!boundarySeen && t > 0.9) {
-          const estimate = Math.floor((t / state.sceneDur) * list.length);
+        const stalled = boundarySeen && (performance.now() - lastBoundary) / 1000 > 2.5;
+        if ((!boundarySeen || stalled) && t > 0.9) {
+          const estimate = Math.floor((t / Math.max(1, state.sceneDur)) * list.length);
           if (estimate > state.word) state.word = Math.min(list.length - 1, estimate);
         }
+        // Speech often runs longer than the word-count estimate; stretch the
+        // scene instead of cutting the sentence off mid-word.
+        if (narrated && t > state.sceneDur) state.sceneDur = t;
         state.elapsed = state.sceneStarts[index] + Math.min(t, state.sceneDur);
         drawFrame(t);
         $("#bar").style.width = `${Math.min(100, (state.elapsed / Math.max(1, state.total)) * 100)}%`;
         $("#mTime").textContent = clock(state.elapsed);
-        if (t > state.sceneDur + tail) finish();
+        if (t > (narrated ? hardStop : state.sceneDur + 0.3)) finish();
         else state.raf = requestAnimationFrame(tick);
       };
       state.raf = requestAnimationFrame(tick);

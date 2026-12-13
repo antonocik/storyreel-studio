@@ -204,7 +204,11 @@ free tier allows one text reply and one image per 45 seconds per IP:
 attempts, 70 s cap), and any scene that still fails keeps procedural canvas art
 instead of aborting the run. `play()` never waits for artwork: it starts on
 procedural frames and swaps images in as they land, and a `finally` re-enables
-**Putar** after errors or **Berhenti**. Image seeds must be <= 2147483647, so the story seed
+**Putar** after errors or **Berhenti**. `onboundary` drives the karaoke
+highlight and `drawSubtitles()` renders the line holding the active word (with the
+previous line above it) instead of the scene's last two lines; when the voice
+outruns the word-count estimate the scene stretches instead of cutting the
+sentence, and a stalled boundary stream hands the highlight back to the timer. Image seeds must be <= 2147483647, so the story seed
 (`hash(premise + chapter count)`) is reduced modulo 2^31-1. Without a reachable
 API the page offers the local sample story.
 

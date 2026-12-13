@@ -34,7 +34,8 @@ latar prosedural, jadi hasilnya tetap konsisten tanpa kunci gambar.
 ## Coba di browser (GitHub Pages)
 
 Versi statis berjalan penuh di browser tanpa server: naskah dan latar dari
-Pollinations, narasi lewat Web Speech API, subtitle karaoke, dan rekaman lewat
+Pollinations, narasi lewat Web Speech API, subtitle karaoke yang menyorot kata
+yang sedang diucapkan (barisnya ikut bergulir seperti karaoke), dan rekaman lewat
 MediaRecorder. Tombol **Unduh video** di sebelah **Putar** merekam seluruh
 cerita lalu menyimpan **MP4** (H.264/AAC) di Chrome 111+, Edge, dan Safari;
 Firefox dan browser lama belum bisa merekam MP4, jadi berkasnya disimpan sebagai
