@@ -92,6 +92,28 @@ def test_sleep_for_reads_retry_after_from_the_body():
     assert llm._sleep_for(resp, 0) == 39
 
 
+def test_free_limit_402_waits_then_retries(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "pollinations")
+    monkeypatch.setattr(settings, "llm_fallback", "")
+    monkeypatch.setattr(settings, "pollinations_models", "")
+    calls = {"count": 0}
+    sleeps = []
+
+    def handler(url, payload=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(402, json={"error": {
+                "code": "FREE_LIMIT",
+                "message": "Free limit reached: 1 reply every 45 seconds. Retry after 37s.",
+            }})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Halo"}}]})
+
+    _fake_transport(monkeypatch, handler)
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: sleeps.append(seconds))
+    assert llm._chat([{"role": "user", "content": "hi"}], retries=3) == "Halo"
+    assert sleeps == [39]
+
+
 def test_sleep_for_reads_the_retry_after_header():
     resp = httpx.Response(429, headers={"retry-after": "12"})
     assert llm._sleep_for(resp, 0) == 12

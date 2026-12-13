@@ -910,8 +910,8 @@
       const payload = await res.json().catch(() => null);
       const retryable = res.status === 402 || res.status === 429 || res.status === 503;
       if (retryable && attempt < 2) {
-        const wait = Math.min(Math.max(Number(res.headers.get("retry-after")) || 5, 5), 60);
-        $("#status").textContent = `Batas gratis Pollinations · menunggu ${wait} detik…`;
+        const wait = retryAfterSeconds(res, payload);
+        mediaProgress(`Batas gratis Pollinations · menunggu ${Math.ceil(wait)} detik…`);
         await new Promise((resolve) => setTimeout(resolve, wait * 1000));
         continue;
       }
@@ -951,7 +951,23 @@
     }
   }
 
-  async function prepareMedia(token) {
+  // One preparation at a time: "Siapkan latar" and Putar can otherwise race and
+  // double every request against a one-image-per-45-seconds limit.
+  function prepareMedia(token) {
+    if (state.prep && state.prep.token === token) return state.prep.promise;
+    const promise = prepareMediaRun(token).finally(() => {
+      if (state.prep && state.prep.promise === promise) state.prep = null;
+    });
+    state.prep = { token, promise };
+    return promise;
+  }
+
+  // Playback owns the status line; artwork progress must not look like a stall.
+  function mediaProgress(text) {
+    if (!state.playing) $("#status").textContent = text;
+  }
+
+  async function prepareMediaRun(token) {
     const source = mediaSource();
     if (source === "procedural" || !state.scenes.length) return;
     let failures = 0;
@@ -965,7 +981,7 @@
       if (token !== state.token) return;
       const scene = state.scenes[i];
       if (scene.image) continue;
-      $("#status").textContent = `Menggambar latar ${i + 1}/${state.scenes.length} (Pollinations)…`;
+      mediaProgress(`Menggambar latar ${i + 1}/${state.scenes.length} (Pollinations)…`);
       try {
         scene.image = await pollinationsImage(scene, (state.story?.seed || 1) + i);
         drawn += 1;
@@ -973,13 +989,13 @@
         console.warn(`latar ${i} gagal:`, err);
         failures += 1;
         lastError = String(err.message || err).slice(0, 140);
-        $("#status").textContent = `Latar ${i + 1} gagal (${err.message}); memakai prosedural.`;
+        mediaProgress(`Latar ${i + 1} gagal (${err.message}); memakai prosedural.`);
       }
     }
     if (token !== state.token) return;
-    $("#status").textContent = failures
+    mediaProgress(failures
       ? `Latar AI siap untuk ${drawn} babak, ${failures} memakai prosedural.`
-      : "Latar AI siap (Pollinations).";
+      : "Latar AI siap (Pollinations).");
     const note = $("#mediaNote");
     if (note) {
       note.textContent = failures
@@ -1132,49 +1148,58 @@
     $("#play").disabled = true;
     $("#stop").disabled = false;
 
+    // Artwork arrives in the background. Waiting here would freeze Putar for 45
+    // seconds per scene; scenes without a picture draw the procedural fallback.
     if (mediaSource() !== "procedural") {
-      $("#status").textContent = "Menyiapkan latar AI…";
-      await prepareMedia(token);
-      if (token !== state.token) return;
+      $("#status").textContent = "Memutar. Latar AI menyusul di latar belakang…";
+      prepareMedia(token)
+        .catch((err) => console.warn("latar AI gagal:", err));
     }
 
-    startMusic();
+    try {
+      startMusic();
 
-    state.sceneStarts = [];
-    let acc = TITLE_SECONDS;
-    state.scenes.forEach((scene) => {
-      state.sceneStarts.push(acc);
-      acc += sceneLength(scene.narration);
-    });
-    state.total = acc;
+      state.sceneStarts = [];
+      let acc = TITLE_SECONDS;
+      state.scenes.forEach((scene) => {
+        state.sceneStarts.push(acc);
+        acc += sceneLength(scene.narration);
+      });
+      state.total = acc;
 
-    await new Promise((resolve) => {
-      const start = performance.now();
-      state.mode = "title";
-      state.idx = 0;
-      const tick = () => {
-        if (token !== state.token) { resolve(); return; }
-        const t = (performance.now() - start) / 1000;
-        drawFrame(t);
-        $("#bar").style.width = `${Math.min(100, (t / state.total) * 100)}%`;
-        $("#mTime").textContent = clock(t);
-        if (t < TITLE_SECONDS) state.raf = requestAnimationFrame(tick);
-        else resolve();
-      };
-      state.raf = requestAnimationFrame(tick);
-    });
+      await new Promise((resolve) => {
+        const start = performance.now();
+        state.mode = "title";
+        state.idx = 0;
+        const tick = () => {
+          if (token !== state.token) { resolve(); return; }
+          const t = (performance.now() - start) / 1000;
+          drawFrame(t);
+          $("#bar").style.width = `${Math.min(100, (t / state.total) * 100)}%`;
+          $("#mTime").textContent = clock(t);
+          if (t < TITLE_SECONDS) state.raf = requestAnimationFrame(tick);
+          else resolve();
+        };
+        state.raf = requestAnimationFrame(tick);
+      });
 
-    for (let i = 0; i < state.scenes.length; i++) {
-      if (token !== state.token) break;
-      await playScene(i, token);
-    }
-    if (token === state.token) {
-      state.playing = false;
-      $("#play").disabled = false;
-      $("#stop").disabled = true;
-      $("#bar").style.width = "100%";
-      $("#mTime").textContent = clock(state.total);
-      if (state.music) state.music.master.gain.setTargetAtTime(0, state.music.ac.currentTime, 0.8);
+      for (let i = 0; i < state.scenes.length; i++) {
+        if (token !== state.token) break;
+        await playScene(i, token);
+      }
+    } catch (err) {
+      console.error("putar gagal:", err);
+      toast(`Putar gagal: ${err.message || err}`);
+    } finally {
+      // Always release the button, even after an error or a stop mid-way.
+      if (token === state.token) {
+        state.playing = false;
+        $("#play").disabled = false;
+        $("#stop").disabled = true;
+        $("#bar").style.width = "100%";
+        $("#mTime").textContent = clock(state.total);
+        if (state.music) state.music.master.gain.setTargetAtTime(0, state.music.ac.currentTime, 0.8);
+      }
     }
   }
 
@@ -1206,12 +1231,89 @@ each chapter ends on a hook. No headings inside the narration, no markdown.
 Return ONLY this JSON and nothing else:
 {"title":"max 70 chars","logline":"one sentence","chapters":[{"heading":"short chapter title","narration":"spoken narration","visual":"English prompt for the background shot: subject, setting, light, mood, under 30 words, no text"}]}`;
 
+  function scanJson(raw) {
+    const stack = [];
+    let inStr = false, esc = false, safe = 0;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === "\\") esc = true;
+        else if (ch === '"') inStr = false;
+      } else if (ch === '"') inStr = true;
+      else if (ch === "{" || ch === "[") stack.push(ch);
+      else if (ch === "}" || ch === "]") {
+        if (stack.length) stack.pop();
+        if (ch === "}" && stack.length) safe = i + 1;
+      }
+    }
+    return { stack, inStr, safe };
+  }
+
+  // A token limit cuts the answer mid-object; drop the half-written tail and close
+  // whatever is still open so the finished chapters survive.
+  function closeJson(raw) {
+    let text = String(raw).trimEnd();
+    const first = scanJson(text);
+    if (first.inStr) {
+      if (!first.safe) throw new Error("no json in answer");
+      text = text.slice(0, first.safe);
+    }
+    const { stack } = scanJson(text);
+    const closing = stack.reverse().map((bracket) => (bracket === "[" ? "]" : "}")).join("");
+    return text.replace(/,\s*$/, "") + closing;
+  }
+
+  function balanceJson(raw) {
+    let out = "";
+    const stack = [];
+    let inStr = false, esc = false;
+    for (const ch of String(raw)) {
+      if (inStr) {
+        out += ch;
+        if (esc) esc = false;
+        else if (ch === "\\") esc = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === "{" || ch === "[") stack.push(ch);
+      else if (ch === "}" || ch === "]") {
+        const want = ch === "}" ? "{" : "[";
+        while (stack.length && stack[stack.length - 1] !== want) out += stack.pop() === "[" ? "]" : "}";
+        if (!stack.length) continue;
+        stack.pop();
+      }
+      out += ch;
+    }
+    return out + stack.reverse().map((bracket) => (bracket === "[" ? "]" : "}")).join("");
+  }
+
+  function parseJsonLoose(candidate) {
+    try {
+      const data = JSON.parse(candidate.replace(/,\s*([}\]])/g, "$1"));
+      return data && typeof data === "object" && !Array.isArray(data) ? data : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
   function extractJson(text) {
     const clean = String(text).replace(/```json|```/g, "").trim();
-    const start = clean.indexOf("{");
-    const end = clean.lastIndexOf("}");
-    if (start < 0 || end <= start) throw new Error("no json in answer");
-    return JSON.parse(clean.slice(start, end + 1));
+    const starts = [];
+    for (let i = 0; i < clean.length && starts.length < 8; i++) if (clean[i] === "{") starts.push(i);
+    if (!starts.length) throw new Error("no json in answer");
+    for (const start of starts) {
+      const body = clean.slice(start);
+      const repairs = [body, closeJson, (raw) => balanceJson(closeJson(raw))];
+      for (const repair of repairs) {
+        let candidate;
+        try { candidate = repair(body); } catch (err) { continue; }
+        const data = parseJsonLoose(candidate);
+        if (data && Object.keys(data).length) return data;
+      }
+    }
+    throw new Error("Model tidak mengembalikan JSON yang bisa dibaca. Coba lagi.");
   }
 
   const SYSTEM_PROMPT = "You are a screenwriter for a story-recap YouTube channel. You answer with one JSON object and nothing else.";
@@ -1259,19 +1361,43 @@ Return ONLY this JSON and nothing else:
       .filter(Boolean);
   }
 
+  // Pollinations puts the wait in the body ("Retry after 37s"), not always in a header.
+  function retryAfterSeconds(res, payload) {
+    const header = Number(res.headers.get("retry-after"));
+    if (Number.isFinite(header) && header > 0) return Math.min(header, 70);
+    const message = String(payload?.error?.message || payload?.message || payload || "");
+    const match = message.match(/retry after (\d+(?:\.\d+)?)\s*s/i);
+    if (match) return Math.min(Number(match[1]) + 2, 75);
+    return 6;
+  }
+
+  const RETRYABLE_TEXT = [402, 429, 500, 502, 503, 504];
+
   async function askModel(system, prompt) {
-    const res = await fetch(POLLINATIONS_TEXT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: aiModel(),
-        temperature: 0.9,
-        messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-      }),
+    const body = JSON.stringify({
+      model: aiModel(),
+      temperature: 0.9,
+      max_tokens: 4000,
+      messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
     });
-    const payload = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(describeError(res.status, payload));
-    return payload?.choices?.[0]?.message?.content || "";
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const res = await fetch(POLLINATIONS_TEXT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      const text = await res.text();
+      let payload = null;
+      try { payload = JSON.parse(text); } catch (err) { payload = null; }
+      if (res.ok) return payload?.choices?.[0]?.message?.content || "";
+      lastError = new Error(describeError(res.status, payload || text));
+      if (!RETRYABLE_TEXT.includes(res.status) || attempt === 2) throw lastError;
+      const wait = retryAfterSeconds(res, payload || text);
+      $("#status").textContent = `Batas gratis Pollinations · menunggu ${Math.ceil(wait)} detik lalu mencoba lagi…`;
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    }
+    throw lastError || new Error("Pollinations tidak menjawab.");
   }
 
   async function checkKey() {
