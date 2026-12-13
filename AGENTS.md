@@ -189,6 +189,8 @@ Pollinations (`POST https://text.pollinations.ai/openai`, OpenAI-compatible, no
 key, default model `openai-fast`), AI backgrounds per scene from
 `https://image.pollinations.ai/prompt/{prompt}`, a 3.2 s title segment, chapter
 cards, karaoke subtitles, Web Speech narration synced through `onboundary`, a
+**Suara narasi** picker (`#narrator`: auto/female/male/other) that infers voice
+gender from well-known names via `voiceKind()` and nudges pitch, a
 WebAudio pad, and a MediaRecorder `.webm` export behind the **Unduh video** button
 next to **Putar** (music + subtitles only, since
 browser TTS audio cannot be captured).

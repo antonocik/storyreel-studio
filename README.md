@@ -37,7 +37,9 @@ Versi statis berjalan penuh di browser tanpa server: naskah dan latar dari
 Pollinations, narasi lewat Web Speech API, subtitle karaoke, dan rekaman `.webm`
 via MediaRecorder. Tombol **Unduh video** di sebelah **Putar** merekam seluruh
 cerita lalu menyimpan berkasnya; klik kedua mengunduh ulang berkas yang sama
-tanpa merekam lagi.
+tanpa merekam lagi. Pilihan **Suara narasi** (otomatis, perempuan, laki-laki,
+lainnya) memakai suara Web Speech yang terpasang di sistem; bila jenis itu tidak
+ada, halaman memilih suara terdekat dalam bahasa yang sama.
 
 Naskah dan gambar memakai **Pollinations** — 100% gratis, tanpa kunci, tanpa
 pendaftaran, dan tanpa kartu kredit. Batas gratisnya satu balasan dan satu gambar

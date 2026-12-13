@@ -457,6 +457,19 @@
       </label>
     </div>
 
+    <div class="row">
+      <label class="field">
+        <span>Suara narasi</span>
+        <select id="narrator">
+          <option value="auto" selected>Otomatis (mengikuti bahasa)</option>
+          <option value="female">Perempuan</option>
+          <option value="male">Laki-laki</option>
+          <option value="other">Lainnya (anak / netral)</option>
+        </select>
+      </label>
+      <p class="field-note">Browser hanya menyediakan suara yang terpasang di sistem. Bila jenis yang dipilih tidak ada, halaman memakai suara terdekat yang tersedia.</p>
+    </div>
+
     <details class="llm" open>
       <summary>Latar · gambar</summary>
       <div class="llm-body">
@@ -1071,21 +1084,59 @@
 
   // ---------------------------------------------------------------- narration
 
-  function pickVoice(lang) {
+  // Voices expose no gender field, so infer it from the well-known names shipped
+  // by Microsoft, Google, and Apple, then reinforce the choice with pitch.
+  const VOICE_HINTS = {
+    other: ["child", "anak", "kid", "junior", "neutral", "robot", "ana"],
+    female: ["female", "woman", "wanita", "perempuan", "gadis", "putri", "dewi", "siti", "damayanti",
+             "aria", "sonia", "samantha", "victoria", "karen", "moira", "tessa", "fiona", "zira",
+             "susan", "catherine", "amelie", "joanna", "kendra", "kimberly", "salli", "zoe", "ava",
+             "allison", "nova", "elsa", "laila", "google bahasa indonesia", "google indonesian"],
+    male: ["male", "man", "pria", "laki", "ardi", "andika", "andrew", "ryan", "daniel", "alex",
+           "fred", "david", "guy", "osman", "angelo", "madhur", "keita", "yunxi", "alvaro", "ravi",
+           "thomas", "oliver", "arthur", "eddy", "reed", "rocko", "budi", "joko"],
+  };
+  const VOICE_KIND_LABEL = { female: "perempuan", male: "laki-laki", other: "anak/netral", unknown: "netral" };
+
+  function voiceKind(voice) {
+    const name = `${voice.name} ${voice.voiceURI || ""}`.toLowerCase();
+    return ["other", "female", "male"].find((kind) =>
+      VOICE_HINTS[kind].some((hint) => new RegExp(`(^|[^a-z])${hint}([^a-z]|$)`).test(name))
+    ) || "unknown";
+  }
+
+  function narratorKind() {
+    const select = $("#narrator");
+    return select ? select.value : "auto";
+  }
+
+  function pickVoice(lang, kind) {
     if (!("speechSynthesis" in window)) return null;
     const list = speechSynthesis.getVoices();
+    if (!list.length) return null;
     const want = lang === "id" ? "id" : "en";
-    return list.find((v) => v.lang && v.lang.toLowerCase().startsWith(want)) || list[0] || null;
+    const local = list.filter((v) => v.lang && v.lang.toLowerCase().startsWith(want));
+    const pool = local.length ? local : list;
+    const wanted = kind || "auto";
+    if (wanted === "auto") return pool[0] || null;
+    // Right language with the wrong tone beats the right tone in a foreign
+    // language, so fall back inside the language pool first.
+    return pool.find((v) => voiceKind(v) === wanted)
+      || pool[0]
+      || list.find((v) => voiceKind(v) === wanted)
+      || null;
   }
 
   function speak(scene, token, onWord, done) {
     if (!("speechSynthesis" in window)) return false;
     const lang = $("#language").value;
+    const kind = narratorKind();
     const utter = new SpeechSynthesisUtterance(scene.narration);
     utter.lang = lang === "id" ? "id-ID" : "en-US";
-    const voice = pickVoice(lang);
+    const voice = pickVoice(lang, kind);
     if (voice) utter.voice = voice;
     utter.rate = 0.96;
+    utter.pitch = kind === "male" ? 0.82 : kind === "female" ? 1.08 : 1;
     utter.onboundary = (event) => {
       if (token !== state.token) return;
       if (event.name && event.name !== "word") return;
@@ -1684,11 +1735,14 @@ Return ONLY this JSON and nothing else:
     drawPreview();
 
     const refreshVoices = () => {
-      const voice = pickVoice("id");
+      const voice = pickVoice($("#language").value, narratorKind());
       $("#voiceBadge").textContent = voice ? voice.name.split(" ")[0] : "Web Speech";
-      $("#voiceHint").textContent = voice
-        ? `Narasi memakai suara "${voice.name}". Rekaman .webm berisi musik + subtitle, tanpa suara narator.`
-        : "Browser belum menyediakan suara. Pasang paket suara sistem agar narasi terdengar.";
+      if (!voice) {
+        $("#voiceHint").textContent = "Browser belum menyediakan suara. Pasang paket suara sistem agar narasi terdengar.";
+        return;
+      }
+      const kind = VOICE_KIND_LABEL[voiceKind(voice)] || "netral";
+      $("#voiceHint").textContent = `Narasi memakai suara "${voice.name}" (${kind}). Rekaman .webm berisi musik + subtitle, tanpa suara narator.`;
     };
     if ("speechSynthesis" in window) {
       refreshVoices();
@@ -1736,8 +1790,13 @@ Return ONLY this JSON and nothing else:
     $("#thumb").addEventListener("click", () => stage.toBlob((blob) => download(blob, `${slug(state.story.title)}-thumb.png`), "image/png"));
     ["#style", "#language"].forEach((sel) => $(sel).addEventListener("change", () => {
       state.lastVideo = null;
+      refreshVoices();
       if (!state.playing) drawPreview();
     }));
+    $("#narrator").addEventListener("change", () => {
+      refreshVoices();
+      if (!state.playing) drawPreview();
+    });
     window.addEventListener("beforeunload", () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); });
   }
 
