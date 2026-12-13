@@ -34,10 +34,11 @@ latar prosedural, jadi hasilnya tetap konsisten tanpa kunci gambar.
 ## Coba di browser (GitHub Pages)
 
 Versi statis berjalan penuh di browser tanpa server: naskah dan latar dari
-Pollinations, narasi lewat Web Speech API, subtitle karaoke, dan rekaman `.webm`
-via MediaRecorder. Tombol **Unduh video** di sebelah **Putar** merekam seluruh
-cerita lalu menyimpan berkasnya; klik kedua mengunduh ulang berkas yang sama
-tanpa merekam lagi. Pilihan **Suara narasi** (otomatis, perempuan, laki-laki,
+Pollinations, narasi lewat Web Speech API, subtitle karaoke, dan rekaman lewat
+MediaRecorder. Tombol **Unduh video** di sebelah **Putar** merekam seluruh
+cerita lalu menyimpan **MP4** (H.264/AAC) di Chrome 111+, Edge, dan Safari;
+Firefox dan browser lama belum bisa merekam MP4, jadi berkasnya disimpan sebagai
+`.webm`. Klik kedua mengunduh ulang berkas yang sama tanpa merekam lagi. Pilihan **Suara narasi** (otomatis, perempuan, laki-laki,
 lainnya) memakai suara Web Speech yang terpasang di sistem; bila jenis itu tidak
 ada, halaman memilih suara terdekat dalam bahasa yang sama.
 

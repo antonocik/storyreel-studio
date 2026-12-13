@@ -538,7 +538,7 @@
 
     <div class="actions mt stage-actions">
       <button class="primary" id="play" disabled>Putar</button>
-      <button id="downloadVideo" disabled>Unduh video</button>
+      <button id="downloadVideo" disabled title="Rekam lalu unduh MP4 (WebM bila browser belum mendukung MP4)">Unduh video</button>
       <button id="stop" disabled>Berhenti</button>
       <button class="ghost" id="srt" disabled>Unduh SRT</button>
       <button class="ghost" id="script" disabled>Unduh naskah</button>
@@ -1668,6 +1668,26 @@ Return ONLY this JSON and nothing else:
     return head + state.scenes.map((scene, i) => `BABAK ${i + 1} · ${scene.heading}\n${scene.narration}`).join("\n\n") + "\n";
   }
 
+  // Chrome 111+, Edge, and Safari can mux MP4 (H.264/AAC) directly; Firefox and
+  // older builds only record WebM, so the list is ordered best-first.
+  const VIDEO_TYPES = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+
+  function pickVideoMime() {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+    return VIDEO_TYPES.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+  }
+
+  function videoExt(type) {
+    return String(type || "").startsWith("video/mp4") ? "mp4" : "webm";
+  }
+
   async function recordVideo() {
     if (!state.scenes.length || state.recording) return false;
     if (!window.MediaRecorder) { toast("Browser ini tidak mendukung MediaRecorder."); return false; }
@@ -1678,21 +1698,23 @@ Return ONLY this JSON and nothing else:
     const music = startMusic();
     const stream = stage.captureStream(30);
     if (music) music.streamDest.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
-    const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
-      .find((type) => MediaRecorder.isTypeSupported(type)) || "";
+    const mime = pickVideoMime();
+    const ext = videoExt(mime);
     const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined);
     const chunks = [];
     state.recorder = recorder;
     recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
     recorder.onstop = () => {
-      state.lastVideo = new Blob(chunks, { type: "video/webm" });
-      download(state.lastVideo, `${slug(state.story.title)}.webm`);
+      state.lastVideo = new Blob(chunks, { type: mime || "video/webm" });
+      download(state.lastVideo, `${slug(state.story.title)}.${ext}`);
       $("#recDot").classList.remove("on");
       $("#downloadVideo").disabled = false;
       $("#downloadVideo").textContent = "Unduh video";
       state.recording = false;
       state.recorder = null;
-      toast("Video diunduh: musik + subtitle, tanpa suara narator.");
+      toast(ext === "mp4"
+        ? "Video MP4 diunduh: musik + subtitle, tanpa suara narator."
+        : "Browser ini belum bisa merekam MP4; video disimpan sebagai .webm (musik + subtitle).");
     };
     recorder.start(500);
     await play();
@@ -1706,7 +1728,7 @@ Return ONLY this JSON and nothing else:
     if (!state.scenes.length) { toast("Buat cerita dulu."); return; }
     if (state.recording) { toast("Rekaman sedang berjalan…"); return; }
     if (state.lastVideo) {
-      download(state.lastVideo, `${slug(state.story.title)}.webm`);
+      download(state.lastVideo, `${slug(state.story.title)}.${videoExt(state.lastVideo.type)}`);
       return;
     }
     $("#downloadVideo").textContent = "Menyiapkan…";
