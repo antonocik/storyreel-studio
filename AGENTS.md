@@ -189,15 +189,18 @@ Pollinations (`POST https://text.pollinations.ai/openai`, OpenAI-compatible, no
 key, default model `openai-fast`), AI backgrounds per scene from
 `https://image.pollinations.ai/prompt/{prompt}`, a 3.2 s title segment, chapter
 cards, karaoke subtitles, Web Speech narration synced through `onboundary`, a
-WebAudio pad, and a MediaRecorder `.webm` export (music + subtitles only, since
+WebAudio pad, and a MediaRecorder `.webm` export behind the **Unduh video** button
+next to **Putar** (music + subtitles only, since
 browser TTS audio cannot be captured).
 
 `mediaSource()` resolves "Ikuti penulis naskah" (the default) to `pollinations`,
 so the writer and the backgrounds always come from the same free provider. The
 free tier allows one text reply and one image per 45 seconds per IP:
-`pollinationsImage()` retries 402/429/503 using the `Retry-After` header (three
-attempts, 60 s cap), and any scene that still fails keeps procedural canvas art
-instead of aborting the run. Image seeds must be <= 2147483647, so the story seed
+`pollinationsImage()` retries 402/429/503 with the same body-parsed wait (three
+attempts, 70 s cap), and any scene that still fails keeps procedural canvas art
+instead of aborting the run. `play()` never waits for artwork: it starts on
+procedural frames and swaps images in as they land, and a `finally` re-enables
+**Putar** after errors or **Berhenti**. Image seeds must be <= 2147483647, so the story seed
 (`hash(premise + chapter count)`) is reduced modulo 2^31-1. Without a reachable
 API the page offers the local sample story.
 
