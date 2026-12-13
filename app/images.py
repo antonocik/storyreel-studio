@@ -2,16 +2,16 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
 import io
 import logging
 import math
 import random
-import threading
 import re
+import threading
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 import numpy as np
@@ -23,7 +23,8 @@ log = logging.getLogger(__name__)
 
 
 class _RateGate:
-    """Spaces image requests out; Gemini's free tier is per-minute rate limited.
+    """Spaces image requests out; the anonymous Pollinations tier allows one image
+    every 45 seconds per IP.
 
     A thread lock (not asyncio.Lock) keeps this safe across the short-lived event
     loops each render job creates, and across worker threads.
@@ -49,105 +50,49 @@ def _seed(prompt: str, index: int) -> int:
     return int(hashlib.sha1(f"{prompt}:{index}".encode()).hexdigest()[:8], 16)
 
 
-GEMINI_ASPECTS = ("21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16")
-
-
-def _aspect_ratio(width: int, height: int) -> str:
-    target = width / height
-    return min(GEMINI_ASPECTS, key=lambda a: abs(
-        int(a.split(":")[0]) / int(a.split(":")[1]) - target))
-
-
 def _retry_delay(body: str, attempt: int) -> float:
-    match = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', body)
+    match = re.search(r"retry after (\d+(?:\.\d+)?)\s*s", body, re.IGNORECASE)
     if match:
-        return min(float(match.group(1)) + 1, 90)
+        return min(float(match.group(1)) + 2, 90)
     return min(6 + attempt * 8, 60)
 
 
-async def _gemini_image(prompt: str, width: int, height: int) -> bytes:
-    url = (f"{settings.gemini_base_url.rstrip('/')}"
-           f"/models/{settings.gemini_image_model}:generateContent")
-    image_config = {"aspectRatio": _aspect_ratio(width, height)}
-    if settings.gemini_image_size:
-        image_config["imageSize"] = settings.gemini_image_size
-    payload = {
-        "contents": [{"role": "user", "parts": [{"text": prompt[:4000]}]}],
-        "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": image_config},
+async def _pollinations_image(prompt: str, width: int, height: int, *, index: int = 0) -> bytes:
+    """Draw one scene on the anonymous Pollinations image endpoint.
+
+    No key is involved. Seeds above 2^31-1 are rejected, so the prompt hash is
+    reduced into range. The free tier answers 402 with "Retry after Ns" in the
+    body instead of a header, which `_retry_delay` reads.
+    """
+    params = {
+        "width": str(width),
+        "height": str(height),
+        "nologo": "true",
+        "seed": str(_seed(prompt, index) % 2147483647 or 1),
+        "referrer": settings.pollinations_referrer,
     }
-    headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
+    if settings.pollinations_image_model:
+        params["model"] = settings.pollinations_image_model
+    url = f"{settings.pollinations_image_url.rstrip('/')}/{quote(prompt[:1800], safe='')}"
     last = "unknown error"
     for attempt in range(4):
         _gate.wait()
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
-                resp = await client.post(url, json=payload, headers=headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                for candidate in data.get("candidates", []):
-                    for part in candidate.get("content", {}).get("parts", []):
-                        blob = part.get("inlineData") or part.get("inline_data") or {}
-                        if blob.get("data"):
-                            return base64.b64decode(blob["data"])
-                reason = (data.get("promptFeedback") or {}).get("blockReason") \
-                    or (data.get("candidates") or [{}])[0].get("finishReason") or "empty response"
-                raise RuntimeError(f"Gemini returned no image ({reason})")
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15),
+                                         follow_redirects=True) as client:
+                resp = await client.get(url, params=params)
+            if resp.status_code == 200 and resp.content:
+                return resp.content
             last = f"HTTP {resp.status_code}: {resp.text[:200]}"
-            if resp.status_code not in (429, 500, 502, 503, 504):
-                raise RuntimeError(f"Gemini image rejected the request ({last})")
+            if resp.status_code not in (402, 429, 500, 502, 503, 504):
+                raise RuntimeError(f"Pollinations menolak permintaan gambar ({last})")
             await asyncio.sleep(_retry_delay(resp.text, attempt))
         except RuntimeError:
             raise
         except Exception as exc:  # noqa: BLE001
             last = f"{type(exc).__name__}: {exc}"
             await asyncio.sleep(4 + attempt * 4)
-    raise RuntimeError(f"Gemini image failed ({last})")
-
-
-async def _freellm_image(prompt: str, width: int, height: int) -> bytes:
-    """Draw one scene through the FreeLLMAPI router's image endpoint."""
-    url = settings.freellm_base_url.rstrip("/") + "/images/generations"
-    headers = {"Content-Type": "application/json"}
-    if settings.freellm_api_key:
-        headers["Authorization"] = f"Bearer {settings.freellm_api_key}"
-    payload = {
-        "model": settings.freellm_image_model or "auto",
-        "prompt": prompt[:2000],
-        "n": 1,
-        "size": f"{width}x{height}",
-        "response_format": "b64_json",
-    }
-    last = "unknown error"
-    for attempt in range(2):
-        _gate.wait()
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=10)) as client:
-                resp = await client.post(url, json=payload, headers=headers)
-            if resp.status_code == 200:
-                item = ((resp.json().get("data") or [{}])[0]) or {}
-                if item.get("b64_json"):
-                    return base64.b64decode(item["b64_json"])
-                if item.get("url"):
-                    async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10),
-                                                 follow_redirects=True) as client:
-                        img = await client.get(item["url"])
-                    if img.status_code == 200 and img.content:
-                        return img.content
-                    last = f"unduh gambar gagal (HTTP {img.status_code})"
-                else:
-                    last = "router tidak mengembalikan gambar"
-                await asyncio.sleep(3 + attempt * 4)
-                continue
-            last = f"HTTP {resp.status_code}: {resp.text[:200]}"
-            if resp.status_code in {400, 401, 403, 404}:
-                raise RuntimeError(f"FreeLLMAPI menolak permintaan gambar ({last})")
-            await asyncio.sleep(3 + attempt * 4)
-        except RuntimeError:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            last = f"{type(exc).__name__}: {exc}"
-            await asyncio.sleep(3 + attempt * 4)
-    raise RuntimeError(f"FreeLLMAPI image failed ({last})")
+    raise RuntimeError(f"Pollinations image failed ({last})")
 
 
 def _gradient(size: tuple[int, int], top: tuple[int, int, int], bottom: tuple[int, int, int]) -> Image.Image:
@@ -348,32 +293,18 @@ def _polish(img: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 def provider_name() -> str:
     """Image backend that the current settings resolve to."""
-    chosen = (settings.image_provider or "auto").strip().lower()
-    if chosen in {"ai", ""}:
-        chosen = "auto"
-    if chosen not in {"auto", "freellm", "gemini", "procedural"}:
-        # "openai" or any leftover value: only free backends exist now.
-        chosen = "auto"
-    if chosen == "auto":
-        if settings.freellm_api_key:
-            chosen = "freellm"
-        elif settings.gemini_api_key:
-            chosen = "gemini"
-        else:
-            chosen = "procedural"
-    if chosen == "gemini" and not settings.gemini_api_key:
-        chosen = "procedural"
+    chosen = (settings.image_provider or "pollinations").strip().lower()
+    if chosen in {"", "auto", "ai"}:
+        chosen = "pollinations"
+    if chosen not in {"pollinations", "procedural"}:
+        # A leftover IMAGE_PROVIDER=gemini/freellm: only the keyless backends exist now.
+        chosen = "pollinations"
     return chosen
 
 
 def model_name() -> str:
-    """Model name for the resolved image backend, empty for procedural art."""
-    provider = provider_name()
-    if provider == "gemini":
-        return settings.gemini_image_model
-    if provider == "freellm":
-        return settings.freellm_image_model or "auto"
-    return ""
+    """Optional Pollinations image model, empty for the endpoint default."""
+    return "" if provider_name() == "procedural" else settings.pollinations_image_model
 
 
 async def make_scene_image(prompt: str, out_path: Path, size: tuple[int, int],
@@ -382,10 +313,9 @@ async def make_scene_image(prompt: str, out_path: Path, size: tuple[int, int],
     out_path.parent.mkdir(parents=True, exist_ok=True)
     provider = provider_name()
 
-    if provider in {"freellm", "gemini"}:
+    if provider == "pollinations":
         try:
-            raw = await (_freellm_image(prompt, size[0], size[1]) if provider == "freellm"
-                         else _gemini_image(prompt, size[0], size[1]))
+            raw = await _pollinations_image(prompt, size[0], size[1], index=index)
             img = Image.open(io.BytesIO(raw)).convert("RGB")
             _polish(img, size).save(out_path, "JPEG", quality=92)
             return {"path": str(out_path), "source": provider}

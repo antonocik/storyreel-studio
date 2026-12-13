@@ -116,41 +116,27 @@ ASPECTS = {
 class Settings:
     """Runtime settings, all overridable with environment variables."""
 
-    # Free by default: a local Ollama needs no key, Gemini/Groq free tiers need a
-    # key. There is no paid backend: OpenAI is not wired up at all.
-    llm_provider: str = os.getenv("LLM_PROVIDER", "auto")
+    # Pollinations is the only AI backend: free, anonymous, no API key. There is
+    # no paid provider wired up at all.
+    llm_provider: str = os.getenv("LLM_PROVIDER", "pollinations")
     llm_fallback: str = os.getenv("LLM_FALLBACK", "")
-    groq_api_key: str = os.getenv("GROQ_API_KEY", "")
-    groq_base_url: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
-    groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
-    ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:14b")
-    # FreeLLMAPI (github.com/tashfeenahmed/freellmapi) is a router that fans out
-    # to dozens of free tiers behind one OpenAI-compatible /v1. There is no
-    # default address on purpose: nothing is contacted until FREELLM_BASE_URL
-    # names the instance the user actually runs.
-    freellm_base_url: str = os.getenv("FREELLM_BASE_URL", "")
-    freellm_api_key: str = os.getenv("FREELLM_API_KEY", "")
-    freellm_model: str = os.getenv("FREELLM_MODEL", "auto")
-    freellm_models: str = os.getenv("FREELLM_MODELS", "")
-    freellm_image_model: str = os.getenv("FREELLM_IMAGE_MODEL", "auto")
-    image_provider: str = os.getenv("IMAGE_PROVIDER", "auto")
-    gemini_api_key: str = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
-    gemini_base_url: str = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
-    gemini_text_model: str = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.5-flash")
-    gemini_text_fallbacks: str = os.getenv(
-        "GEMINI_TEXT_FALLBACKS", "gemini-3.5-flash-lite,gemini-flash-latest")
-    gemini_image_model: str = os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
-    gemini_image_size: str = os.getenv("GEMINI_IMAGE_SIZE", "")
-    gemini_thinking_budget: int = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
+    pollinations_text_url: str = os.getenv(
+        "POLLINATIONS_TEXT_URL", "https://text.pollinations.ai/openai")
+    pollinations_models_url: str = os.getenv(
+        "POLLINATIONS_MODELS_URL", "https://text.pollinations.ai/models")
+    pollinations_model: str = os.getenv("POLLINATIONS_MODEL", "openai-fast")
+    # Extra model ids tried after the primary one, comma separated.
+    pollinations_models: str = os.getenv("POLLINATIONS_MODELS", "")
+    pollinations_image_url: str = os.getenv(
+        "POLLINATIONS_IMAGE_URL", "https://image.pollinations.ai/prompt")
+    pollinations_image_model: str = os.getenv("POLLINATIONS_IMAGE_MODEL", "")
+    pollinations_referrer: str = os.getenv("POLLINATIONS_REFERRER", "storyreel-studio")
+    image_provider: str = os.getenv("IMAGE_PROVIDER", "pollinations")
     # A container without the ffmpeg package can point this at a static build.
     ffmpeg_dir: str = os.getenv("FFMPEG_DIR", "")
-    image_min_interval: float = float(os.getenv("IMAGE_MIN_INTERVAL", "7"))
+    # The anonymous image endpoint allows one image every 45 seconds per IP.
+    image_min_interval: float = float(os.getenv("IMAGE_MIN_INTERVAL", "45"))
     max_scenes: int = int(os.getenv("MAX_SCENES", "80"))
-
-    @property
-    def has_gemini(self) -> bool:
-        return bool(self.gemini_api_key)
 
 
 settings = Settings()

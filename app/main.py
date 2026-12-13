@@ -130,7 +130,7 @@ async def index() -> FileResponse:
 
 @app.get("/api/options")
 async def options() -> dict[str, Any]:
-    # The router probe is a blocking socket call; keep it off the event loop.
+    # The Pollinations probe is a blocking socket call; keep it off the event loop.
     state = await run_in_threadpool(llm.provider_state)
     return {
         "voices": VOICES,

@@ -1,4 +1,6 @@
 """Procedural artwork and the config presets the UI reads."""
+import asyncio
+
 from PIL import Image
 
 from app import images
@@ -31,33 +33,64 @@ def test_fit_cover_fills_the_frame_without_distortion():
     assert out.size == (200, 200)
 
 
-def test_aspect_ratio_snaps_to_the_closest_preset():
-    assert images._aspect_ratio(1920, 1080) == "16:9"
-    assert images._aspect_ratio(1080, 1920) == "9:16"
-    assert images._aspect_ratio(1080, 1080) == "1:1"
+def test_retry_delay_reads_the_free_limit_message():
+    body = '{"error": {"message": "Free limit reached: 1 image every 45 seconds. Retry after 37s."}}'
+    assert images._retry_delay(body, 0) == 39
 
 
-def test_unknown_image_provider_falls_back_to_a_free_backend(monkeypatch):
+def test_unknown_image_provider_falls_back_to_pollinations(monkeypatch):
     monkeypatch.setattr(settings, "image_provider", "openai")
-    monkeypatch.setattr(settings, "freellm_api_key", "")
-    monkeypatch.setattr(settings, "gemini_api_key", "")
-    assert images.provider_name() == "procedural"
-    monkeypatch.setattr(settings, "gemini_api_key", "g-key")
-    assert images.provider_name() == "gemini"
+    assert images.provider_name() == "pollinations"
 
 
-def test_freellm_router_is_the_default_image_backend(monkeypatch):
+def test_auto_image_mode_means_pollinations(monkeypatch):
     monkeypatch.setattr(settings, "image_provider", "auto")
-    monkeypatch.setattr(settings, "freellm_api_key", "router-key")
-    monkeypatch.setattr(settings, "gemini_api_key", "g-key")
-    assert images.provider_name() == "freellm"
-    assert images.model_name() == settings.freellm_image_model
-
-
-def test_ai_image_mode_means_the_router(monkeypatch):
+    assert images.provider_name() == "pollinations"
     monkeypatch.setattr(settings, "image_provider", "ai")
-    monkeypatch.setattr(settings, "freellm_api_key", "router-key")
-    assert images.provider_name() == "freellm"
+    assert images.provider_name() == "pollinations"
+
+
+def test_procedural_image_mode_is_kept(monkeypatch):
+    monkeypatch.setattr(settings, "image_provider", "procedural")
+    assert images.provider_name() == "procedural"
+    assert images.model_name() == ""
+
+
+def test_pollinations_image_uses_the_prompt_endpoint(monkeypatch):
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+        content = b"jpeg-bytes"
+        text = ""
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def get(self, url, params=None):
+            captured["url"] = url
+            captured["params"] = params
+            return FakeResponse()
+
+    monkeypatch.setattr(images.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(images._gate, "wait", lambda: None)
+    monkeypatch.setattr(settings, "pollinations_image_model", "")
+    raw = asyncio.run(images._pollinations_image("a boat at dusk", 640, 360, index=3))
+    assert raw == b"jpeg-bytes"
+    assert captured["url"].startswith("https://image.pollinations.ai/prompt/a%20boat%20at%20dusk")
+    assert captured["params"]["width"] == "640"
+    assert captured["params"]["height"] == "360"
+    assert captured["params"]["nologo"] == "true"
+    assert captured["params"]["referrer"] == settings.pollinations_referrer
+    assert 0 < int(captured["params"]["seed"]) <= 2147483647
+    assert "model" not in captured["params"]
 
 
 def test_config_presets_are_complete():

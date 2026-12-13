@@ -77,42 +77,29 @@ async function loadOptions() {
   });
 
   const p = options.providers;
-  const NAMES = { freellm: "FreeLLMAPI", gemini: "Gemini", groq: "Groq", ollama: "Ollama",
-    procedural: "prosedural", offline: "offline", auto: "otomatis" };
+  const NAMES = { pollinations: "Pollinations", procedural: "prosedural",
+    offline: "offline", auto: "otomatis" };
   const name = (slug) => NAMES[slug] || slug;
   const llmLabel = [name(p.llm_active || p.llm), p.llm_model].filter(Boolean).join(" · ");
-  const imageLabel = [name(p.image), p.image === "freellm" ? "" : p.image_model]
-    .filter(Boolean).join(" · ");
-  const llmTitle = p.llm_state === "key"
-    ? `Kunci ${name(p.llm)} ditolak. Salin ulang unified key dari dasbor router ke FREELLM_API_KEY.`
-    : p.llm_state === "down"
-      ? `Router ${name(p.llm)} tidak menjawab di ${p.llm_base || "alamat yang diset"}. Jalankan routernya lalu muat ulang.`
-      : `Naskah: ${p.llm}${p.llm_model ? ` (${p.llm_model})` : ""}${p.llm_fallback ? ` · fallback ${p.llm_fallback}` : ""}`;
-  const imageWarn = p.image === "freellm" && p.llm_state !== "ok";
-  const imageTitle = imageWarn
-    ? `Router ${name(p.image)} sedang bermasalah; babak akan memakai latar sinematik lokal.`
-    : `Gambar: ${p.image}${p.image_model ? ` (${p.image_model})` : ""}`;
+  const imageLabel = name(p.image);
+  const llmTitle = p.llm_state === "down"
+    ? `Pollinations tidak menjawab di ${p.llm_base || "alamat bawaan"}. Cek koneksi lalu muat ulang.`
+    : `Naskah: ${p.llm}${p.llm_model ? ` (${p.llm_model})` : ""}${p.llm_fallback ? ` · fallback ${p.llm_fallback}` : ""}`;
+  const imageTitle = `Gambar: ${p.image}${p.image_model ? ` (${p.image_model})` : ""}`;
   $("providerBadges").innerHTML = [
     `<span class="badge${p.llm_ready === false ? " warn" : ""}" title="${llmTitle}">Naskah <b>${llmLabel}</b></span>`,
-    `<span class="badge${imageWarn ? " warn" : ""}" title="${imageTitle}">Gambar <b>${imageLabel}</b></span>`,
+    `<span class="badge" title="${imageTitle}">Gambar <b>${imageLabel}</b></span>`,
     `<span class="badge">Suara <b>edge-tts</b></span>`,
     `<span class="badge">Render <b>ffmpeg</b></span>`,
   ].join("");
 
   const aiOption = document.querySelector('#imageMode option[value="ai"]');
-  if (aiOption) {
-    aiOption.textContent = {
-      freellm: "Gambar AI · FreeLLMAPI (router)",
-      gemini: `${p.image_model || "Gemini"} · ±10 detik per babak`,
-    }[p.image] || "AI image · butuh FREELLM_API_KEY atau GEMINI_API_KEY";
-  }
+  if (aiOption) aiOption.textContent = "Gambar AI · Pollinations";
   const note = $("imageNote");
   if (note) {
-    note.textContent = {
-      freellm: "Lewat router FreeLLMAPI; babak yang ditolak router memakai latar sinematik.",
-      gemini: "Lewat Gemini image; babak yang ditolak memakai latar sinematik.",
-      procedural: "Semua babak memakai latar sinematik lokal, tanpa jaringan.",
-    }[p.image] || note.textContent;
+    note.textContent = p.image === "procedural"
+      ? "Semua babak memakai latar sinematik lokal, tanpa jaringan."
+      : "Lewat Pollinations (gratis tanpa kunci, satu gambar tiap 45 detik); babak yang ditolak memakai latar sinematik.";
   }
 }
 

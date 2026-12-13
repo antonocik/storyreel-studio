@@ -75,87 +75,46 @@ class Story:
 
 # --------------------------------------------------------------------- LLM transport
 
-FREE_PROVIDERS = ("ollama", "gemini", "groq")
-
-
-FREE_PROVIDERS = ("auto", "ollama", "gemini", "groq", "freellm", "offline")
+PROVIDERS = ("pollinations", "offline")
 
 
 def _provider() -> str:
-    chosen = (settings.llm_provider or "auto").strip().lower()
-    if chosen not in FREE_PROVIDERS:
+    chosen = (settings.llm_provider or "pollinations").strip().lower()
+    if chosen in {"", "auto", "ai"}:
+        chosen = "pollinations"
+    if chosen not in PROVIDERS:
         # e.g. a leftover LLM_PROVIDER=openai: no paid backend is wired up any more.
-        log.warning("llm: provider %r bukan penyedia gratis, memakai auto", chosen)
-        chosen = "auto"
-    if chosen != "auto":
-        return chosen
-    if ollama_available():
-        return "ollama"
-    if settings.gemini_api_key:
-        return "gemini"
-    if settings.groq_api_key:
-        return "groq"
-    if settings.freellm_api_key and freellm_available():
-        return "freellm"
-    return "ollama"
+        log.warning("llm: provider %r bukan penyedia gratis tanpa kunci, memakai pollinations",
+                    chosen)
+        chosen = "pollinations"
+    return chosen
 
 
-_OLLAMA = {"checked": 0.0, "up": False}
+_POLLINATIONS = {"checked": 0.0, "state": "ok"}
 
 
-def ollama_available() -> bool:
-    """Probe the local server at most once every 30 s; it needs no key at all."""
-    now = time.time()
-    if now - _OLLAMA["checked"] < 30:
-        return bool(_OLLAMA["up"])
-    try:
-        with httpx.Client(timeout=1.0) as client:
-            _OLLAMA["up"] = client.get(f"{settings.ollama_base_url.rstrip('/')}/api/tags").status_code == 200
-    except Exception:  # noqa: BLE001 - a dead local port is the normal "not installed" case
-        _OLLAMA["up"] = False
-    _OLLAMA["checked"] = now
-    return bool(_OLLAMA["up"])
+def pollinations_status() -> str:
+    """Probe the anonymous text endpoint at most once every 30 s.
 
-
-_FREELLM = {"checked": 0.0, "state": "down"}
-
-
-def freellm_status() -> str:
-    """Probe the router named by FREELLM_BASE_URL, at most once every 30 s.
-
-    Returns `ok` when the key is accepted, `key` when the router is up but the
-    unified key is missing or rejected, and `down` when nothing answers. The key
-    has to be sent: `/v1/models` answers 401 without it, so an anonymous probe
-    cannot tell a working setup from a wrong `FREELLM_API_KEY`.
-
-    No address means no router: the provider stays out of the chain so nothing
-    ever reaches for a host the user did not configure.
+    Pollinations needs no key, so a reachable `/models` is the whole readiness
+    check. A failed probe only means the free tier is busy or the machine is
+    offline; the request path retries anyway, so this state is advisory.
     """
-    if not settings.freellm_base_url.strip():
-        return "down"
+    if _provider() == "offline":
+        return "ok"
     now = time.time()
-    if now - _FREELLM["checked"] < 30:
-        return str(_FREELLM["state"])
-    url = f"{settings.freellm_base_url.rstrip('/')}/models"
-    headers = {"Authorization": f"Bearer {settings.freellm_api_key}"} if settings.freellm_api_key else {}
+    if now - _POLLINATIONS["checked"] < 30:
+        return str(_POLLINATIONS["state"])
     state = "down"
     try:
-        with httpx.Client(timeout=1.0) as client:
-            resp = client.get(url, headers=headers)
-        if resp.status_code == 200:
-            state = "ok"
-        elif resp.status_code in {401, 403}:
-            state = "key"
-    except Exception:  # noqa: BLE001 - a dead local port is the normal "not installed" case
+        with httpx.Client(timeout=4.0) as client:
+            if client.get(settings.pollinations_models_url).status_code == 200:
+                state = "ok"
+    except Exception:  # noqa: BLE001 - offline or slow: the request path retries anyway
         state = "down"
-    _FREELLM["state"] = state
-    _FREELLM["checked"] = now
+    _POLLINATIONS["state"] = state
+    _POLLINATIONS["checked"] = now
     return state
-
-
-def freellm_available() -> bool:
-    """Whether the router answers *and* accepts the configured key."""
-    return freellm_status() == "ok"
 
 
 _LAST_PROVIDER = {"name": ""}
@@ -172,108 +131,63 @@ def active_provider() -> str:
 
 
 def provider_state() -> str:
-    """Readiness of the configured provider: `ok`, `key` (router rejects the key) or `down`."""
-    chosen = _provider()
-    if chosen == "freellm":
-        return freellm_status()
-    if chosen == "ollama":
-        return "ok" if ollama_available() else "down"
-    return "ok"
+    """Readiness of the configured provider: `ok` or `down` (probe cached 30 s)."""
+    return pollinations_status()
 
 
 def provider_ready() -> bool:
-    """Whether the configured provider answers right now (probe cached 30 s)."""
+    """Whether the configured provider answers right now."""
     return provider_state() == "ok"
 
 
 def provider_base() -> str | None:
     """Endpoint the configured provider talks to, for error messages and tooltips."""
-    chosen = _provider()
-    if chosen == "freellm":
-        return settings.freellm_base_url
-    if chosen == "ollama":
-        return settings.ollama_base_url
-    return None
+    return settings.pollinations_text_url if _provider() == "pollinations" else None
 
 
 def provider_chain() -> list[str]:
     """Providers to try in order: the configured one, then the fallback."""
     chain = [_provider()]
-    fallback = settings.llm_fallback.strip()
-    if fallback and fallback != "offline" and fallback not in chain:
+    fallback = settings.llm_fallback.strip().lower()
+    if fallback and fallback not in chain and fallback in PROVIDERS:
         chain.append(fallback)
     return chain
 
 
 def model_name() -> str:
-    provider = _provider()
-    if provider == "gemini":
-        return settings.gemini_text_model
-    if provider == "groq":
-        return settings.groq_model
-    if provider == "ollama":
-        return settings.ollama_model
-    if provider == "freellm":
-        return settings.freellm_model
-    return ""
+    return settings.pollinations_model if _provider() == "pollinations" else ""
 
 
 BUSY_STATUSES = {429, 500, 502, 503, 504}
 
 _BUSY_HINTS = {
-    402: "kuota gratis penulis naskah terpakai",
-    429: "kuota penulis naskah penuh",
-    500: "layanan penulis naskah bermasalah",
-    502: "layanan penulis naskah tidak merespons",
-    503: "layanan penulis naskah sedang sibuk",
-    504: "layanan penulis naskah timeout",
+    402: "batas gratis Pollinations terpakai",
+    429: "batas gratis Pollinations terpakai",
+    500: "layanan Pollinations bermasalah",
+    502: "layanan Pollinations tidak merespons",
+    503: "layanan Pollinations sedang sibuk",
+    504: "layanan Pollinations timeout",
 }
 
 
 def _models(provider: str) -> list[str]:
-    """Models to try in order; a free tier occasionally drops or drains a model."""
-    if provider == "gemini":
-        models = [settings.gemini_text_model]
-        models += [m.strip() for m in settings.gemini_text_fallbacks.split(",") if m.strip()]
-        return list(dict.fromkeys(models))
-    if provider == "groq":
-        return [settings.groq_model]
-    if provider == "ollama":
-        return [settings.ollama_model]
-    if provider == "freellm":
-        # "auto" lets the router pick; the extras only matter if it answers an
-        # error for the strategy instead of failing over on its own.
-        models = [settings.freellm_model]
-        models += [m.strip() for m in settings.freellm_models.split(",") if m.strip()]
-        return list(dict.fromkeys(models))
-    return []
+    """Models to try in order; the free tier occasionally drops or drains one."""
+    if provider != "pollinations":
+        return []
+    models = [settings.pollinations_model]
+    models += [m.strip() for m in settings.pollinations_models.split(",") if m.strip()]
+    return list(dict.fromkeys(models))
 
 
 def _request_spec(provider: str, model: str, messages: list[dict[str, str]],
-                  temperature: float, max_tokens: int,
-                  thinking: bool = True) -> tuple[str, dict[str, str], dict[str, Any]]:
-    if provider == "gemini":
-        url = (f"{settings.gemini_base_url.rstrip('/')}"
-               f"/models/{model}:generateContent")
-        headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
-        return url, headers, _gemini_payload(messages, temperature, max_tokens, thinking)
-    if provider == "groq":
-        url = settings.groq_base_url.rstrip("/") + "/chat/completions"
-        headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
-    elif provider == "freellm":
-        if not settings.freellm_base_url.strip():
-            raise ScriptError(
-                "FreeLLMAPI belum punya alamat. Isi FREELLM_BASE_URL dengan alamat "
-                "instance router Anda, misalnya https://router.contoh.com/v1.")
-        url = settings.freellm_base_url.rstrip("/") + "/chat/completions"
-        headers = ({"Authorization": f"Bearer {settings.freellm_api_key}"}
-                   if settings.freellm_api_key else {})
-    else:  # ollama exposes an OpenAI-compatible endpoint and wants no credentials
-        url = settings.ollama_base_url.rstrip("/") + "/v1/chat/completions"
-        headers = {}
+                  temperature: float, max_tokens: int) -> tuple[str, dict[str, str], dict[str, Any]]:
+    if provider == "offline":
+        raise ScriptError("LLM offline: tempel naskah sendiri, bukan premis.")
+    # Pollinations speaks OpenAI Chat Completions and needs no credentials.
+    headers = {"Content-Type": "application/json"}
     payload = {"model": model, "messages": messages,
                "temperature": temperature, "max_tokens": max_tokens}
-    return url, headers, payload
+    return settings.pollinations_text_url, headers, payload
 
 
 _PERMANENT_HINTS = ("insufficient_quota", "credit_balance_exhausted", "invalid_api_key",
@@ -291,22 +205,12 @@ def _permanent(resp: httpx.Response) -> bool:
 
 
 def _busy_error(code: int | str, detail: str = "", provider: str = "") -> ScriptError:
-    if provider == "freellm" and code in {401, 403}:
-        dashboard = settings.freellm_base_url.rstrip("/")
-        if dashboard.endswith("/v1"):
-            dashboard = dashboard[:-3]
-        message = (f"FreeLLMAPI menolak kunci (HTTP {code}). Salin ulang unified key dari "
-                   f"dasbor {dashboard} ke FREELLM_API_KEY di .env, lalu mulai ulang server.")
-        if detail:
-            message += f" Detail: {detail[:160]}"
-        return ScriptError(message)
-    hint = _BUSY_HINTS.get(code, "permintaan ke penulis naskah gagal") if isinstance(code, int) else \
-        "layanan penulis naskah tidak bisa dihubungi"
+    hint = _BUSY_HINTS.get(code, "permintaan ke Pollinations gagal") if isinstance(code, int) else \
+        "Pollinations tidak bisa dihubungi"
     message = (f"Penulis naskah gagal: {hint}"
                + (f" (HTTP {code})" if code else "")
-               + ". Jalankan `ollama serve` (gratis, tanpa kunci), isi "
-                 "GEMINI_API_KEY / GROQ_API_KEY (kuota gratis), atau isi "
-                 "FREELLM_BASE_URL + FREELLM_API_KEY untuk router FreeLLMAPI Anda.")
+               + ". Pollinations gratis dan tanpa kunci, tetapi membatasi satu balasan "
+                 "tiap 45 detik; tunggu sebentar lalu coba lagi.")
     if detail:
         message += f" Detail: {detail[:160]}"
     return ScriptError(message)
@@ -342,31 +246,21 @@ def _chat(messages: list[dict[str, str]], *, temperature: float = 0.9,
 def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: float = 0.9,
                max_tokens: int = 4000, retries: int = 5) -> str:
     if provider == "offline":
-        raise ScriptError("LLM offline: paste your own script instead of a brief.")
+        raise ScriptError("LLM offline: tempel naskah sendiri, bukan premis.")
     busy = BUSY_STATUSES
 
     last_code: int | str = ""
     last_detail = ""
     models = _models(provider)
     for position, model in enumerate(models):
-        # A bad key fails on every model, so stop at once; anything else may be
-        # specific to this model and is worth retrying with the next one.
+        # A rejected key fails on every model, so stop at once; anything else may
+        # be specific to this model and is worth retrying with the next one.
         can_switch = position + 1 < len(models)
-        thinking = True
         url, headers, payload = _request_spec(provider, model, messages, temperature, max_tokens)
         for attempt in range(retries):
             try:
                 with httpx.Client(timeout=300) as client:
                     resp = client.post(url, json=payload, headers=headers)
-                    # Some Gemini models reject thinkingConfig with a bare
-                    # "invalid argument" 400, so retry once without it on the same
-                    # attempt instead of spending a retry.
-                    if provider == "gemini" and thinking and resp.status_code == 400:
-                        thinking = False
-                        url, headers, payload = _request_spec(
-                            provider, model, messages, temperature, max_tokens, thinking=False)
-                        log.info("llm: %s menolak thinkingConfig, mengulang tanpanya", model)
-                        resp = client.post(url, json=payload, headers=headers)
                 if resp.status_code in busy:
                     if _permanent(resp):
                         log.warning("llm: %s menolak permanen (HTTP %s): %s",
@@ -382,14 +276,6 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                     time.sleep(delay)
                     continue
                 if resp.status_code >= 400:
-                    if provider == "freellm" and resp.status_code == 404:
-                        raise ScriptError(
-                            f"FreeLLMAPI tidak mengenal model {model!r}. Pakai FREELLM_MODEL=auto "
-                            "atau model yang ada di dasbor FreeLLMAPI.")
-                    if provider == "ollama" and resp.status_code == 404:
-                        raise ScriptError(
-                            f"Model {model} belum ada di Ollama. Jalankan `ollama pull {model}`, "
-                            "atau set OLLAMA_MODEL ke model yang sudah terunduh.")
                     if can_switch and resp.status_code not in _KEY_STATUSES:
                         log.warning("llm: %s tidak bisa dipakai (HTTP %s); mencoba %s",
                                     model, resp.status_code, models[position + 1])
@@ -398,58 +284,14 @@ def _chat_with(provider: str, messages: list[dict[str, str]], *, temperature: fl
                     raise _busy_error(resp.status_code, resp.text, provider)
                 data = resp.json()
                 _LAST_PROVIDER["name"] = provider
-                if provider == "gemini":
-                    return _gemini_text(data)
                 return data["choices"][0]["message"]["content"]
             except ScriptError:
                 raise
             except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
-                if provider == "freellm" and isinstance(exc, httpx.TransportError):
-                    # A dead local port will not heal in the next 20 s, so hand
-                    # the request to the next provider instead of retrying it.
-                    raise ScriptError(
-                        f"FreeLLMAPI tidak bisa dihubungi di {settings.freellm_base_url}. "
-                        "Jalankan routernya (docker) atau set FREELLM_BASE_URL ke instance Anda."
-                    ) from exc
                 last_code, last_detail = "", f"{type(exc).__name__}: {exc}"
                 log.warning("llm: %s transport error: %s", model, exc)
                 time.sleep(min(4 + attempt * 5, 20))
     raise _busy_error(last_code, last_detail, provider)
-
-
-def _gemini_payload(messages: list[dict[str, str]], temperature: float,
-                    max_tokens: int, thinking: bool = True) -> dict[str, Any]:
-    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    contents = [
-        {"role": "model" if m["role"] == "assistant" else "user",
-         "parts": [{"text": m["content"]}]}
-        for m in messages if m["role"] != "system"
-    ]
-    payload: dict[str, Any] = {
-        "contents": contents,
-        "generationConfig": {
-            "temperature": temperature,
-            "maxOutputTokens": max_tokens,
-            "responseMimeType": "application/json",
-        },
-    }
-    # Lite models reject thinkingConfig outright, so it is only sent on request.
-    if thinking:
-        payload["generationConfig"]["thinkingConfig"] = {
-            "thinkingBudget": settings.gemini_thinking_budget}
-    if system:
-        payload["systemInstruction"] = {"parts": [{"text": system}]}
-    return payload
-
-
-def _gemini_text(data: dict[str, Any]) -> str:
-    candidates = data.get("candidates") or [{}]
-    parts = (candidates[0].get("content") or {}).get("parts") or []
-    text = "".join(part.get("text", "") for part in parts)
-    if not text.strip():
-        reason = candidates[0].get("finishReason") or (data.get("promptFeedback") or {}).get("blockReason")
-        raise ScriptError(f"Gemini returned no text ({reason or 'empty response'}).")
-    return text
 
 
 # --------------------------------------------------------------------- JSON helpers
