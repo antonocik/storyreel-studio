@@ -33,29 +33,25 @@ latar prosedural, jadi hasilnya tetap konsisten tanpa kunci gambar.
 
 ## Coba di browser (GitHub Pages)
 
-Versi statis berjalan penuh di browser tanpa server: naskah dari AI gratis, latar
-sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke,
-dan rekaman `.webm` via MediaRecorder.
+Versi statis berjalan penuh di browser tanpa server: naskah dan latar dari
+Pollinations, narasi lewat Web Speech API, subtitle karaoke, dan rekaman `.webm`
+via MediaRecorder.
 
-Naskah memakai salah satu penyedia gratis: **FreeLLMAPI** (router lokal, satu
-unified key untuk puluhan kuota), **Gemini**, **Groq** (kunci gratis dari Google AI
-Studio / Groq Console), atau **Ollama** lokal yang tidak butuh kunci sama sekali.
-Kunci ditempel di halaman dan disimpan di `localStorage` hanya jika Anda mencentang
-"Ingat kunci & alamat di browser ini"; kunci dikirim langsung dari browser ke
-penyedianya, tidak lewat server mana pun. Tanpa kunci, halaman menawarkan cerita
-contoh lokal supaya alur putar/rekam tetap bisa dicoba.
+Naskah dan gambar memakai **Pollinations** — 100% gratis, tanpa kunci, tanpa
+pendaftaran, dan tanpa kartu kredit. Batas gratisnya satu balasan dan satu gambar
+tiap 45 detik, jadi latar disiapkan bergiliran. Tidak ada kunci yang disimpan di
+browser. Bila Pollinations menolak, halaman menawarkan cerita contoh lokal dan
+latar prosedural supaya alur putar/rekam tetap bisa dicoba.
 
-Panel **Latar · gambar** mengikuti penulis naskah: pilihan "Ikuti penulis naskah"
-memakai gambar dari penyedia yang sama — FreeLLMAPI lewat
-`POST /v1/images/generations` (`response_format: b64_json`) atau Gemini lewat
-`gemini-2.5-flash-image`. Babak yang gagal tetap digambar prosedural, jadi video
-tidak pernah batal.
+Panel **Latar · gambar** memakai `GET https://image.pollinations.ai/prompt/...`
+dengan `width`, `height`, `nologo`, dan `seed`. Babak yang gagal tetap digambar
+prosedural, jadi video tidak pernah batal.
 
 **https://antonocik.github.io/storyreel-studio/**
 
 Berkasnya ada di `docs/index.html` (satu file, tanpa build step). Yang tidak bisa
-dilakukan di browser: `edge-tts` (suara ikut terekam), gambar AI, dan `ffmpeg`
-(MP4/thumbnail final) — itu tetap butuh aplikasi Python di bawah.
+dilakukan di browser: `edge-tts` (suara ikut terekam) dan `ffmpeg` (MP4/thumbnail
+final) — itu tetap butuh aplikasi Python di bawah.
 
 ## Cara menjalankan
 
@@ -84,7 +80,7 @@ Provider dipilih otomatis dan semuanya gratis:
 
 ## Penulis naskah: semua gratis
 
-Tidak ada langganan dan tidak ada Pollinations. Urutan `LLM_PROVIDER=auto`:
+Tidak ada langganan. Urutan `LLM_PROVIDER=auto`:
 
 1. **Ollama lokal** — tanpa kunci sama sekali. Pasang dari ollama.com, jalankan
    `ollama serve`, lalu `ollama pull qwen2.5:14b` (default, ±9 GB; prosa Indonesia

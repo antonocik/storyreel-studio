@@ -222,39 +222,28 @@ environment used to silently switch the app back to a paid model.
 
 https://antonocik.github.io/storyreel-studio/ serves `docs/index.html`, a single
 self-contained file that runs the whole pipeline in the browser: story text from
-OpenAI Chat Completions (`POST /v1/chat/completions`, `response_format`
-`json_object`) using a key the visitor pastes in, procedural
-canvas art per scene, a 3.2 s title segment, chapter cards, karaoke subtitles,
-Web Speech narration synced through `onboundary`, a WebAudio pad, and a
-MediaRecorder `.webm` export (music + subtitles only, since browser TTS audio
-cannot be captured).
+Pollinations (`POST https://text.pollinations.ai/openai`, OpenAI-compatible, no
+key, default model `openai-fast`), AI backgrounds per scene from
+`https://image.pollinations.ai/prompt/{prompt}`, a 3.2 s title segment, chapter
+cards, karaoke subtitles, Web Speech narration synced through `onboundary`, a
+WebAudio pad, and a MediaRecorder `.webm` export (music + subtitles only, since
+browser TTS audio cannot be captured).
 
-Story text comes from one of four free backends chosen in the panel:
-FreeLLMAPI (OpenAI-compatible, unified key, model `auto`, address typed in by the
-visitor — the field starts empty), Gemini (`generateContent` with `responseMimeType: json_object`, key in
-`x-goog-api-key`), Groq (OpenAI-compatible), or a local Ollama
-(`http://127.0.0.1:11434/v1`, no key — needs `OLLAMA_ORIGINS=*` so the page's origin
-is allowed). All four answer CORS preflights, so the request goes straight from the
-browser. Keys live in `localStorage` only with the "ingat" checkbox.
-
-`mediaSource()` keeps the two panels in step: "Ikuti penulis naskah" (the default)
-resolves to the writer's provider, so FreeLLMAPI writes the script and FreeLLMAPI
-(`POST /v1/images/generations`, `response_format: b64_json`) draws the backgrounds,
-Gemini does both through `gemini-2.5-flash-image`, and Groq/Ollama fall back to
-procedural canvas art. A failed scene keeps procedural art instead of aborting the
-run. Without a usable key the page offers the local sample story.
-
-The router only accepts the page's origin when it is listed in `DASHBOARD_ORIGINS`,
-and Chrome asks for local-network access before a public page may reach
-`127.0.0.1`; the panel's help `<details>` spells both out. The Python app has
-neither problem because the server calls the router.
+`mediaSource()` resolves "Ikuti penulis naskah" (the default) to `pollinations`,
+so the writer and the backgrounds always come from the same free provider. The
+free tier allows one text reply and one image per 45 seconds per IP:
+`pollinationsImage()` retries 402/429/503 using the `Retry-After` header (three
+attempts, 60 s cap), and any scene that still fails keeps procedural canvas art
+instead of aborting the run. Image seeds must be <= 2147483647, so the story seed
+(`hash(premise + chapter count)`) is reduced modulo 2^31-1. Without a reachable
+API the page offers the local sample story.
 
 Pages config: source `main` → `/docs`, legacy build, `docs/.nojekyll` present.
 Changing the source path needs `POST /repos/{owner}/{repo}/pages/builds` to make
 the new path take effect, otherwise the previous deployment keeps being served.
 
-The Python app stays the only place with `edge-tts` audio, AI images and `ffmpeg`
-MP4 output; the Pages build links to the README for that.
+The Python app stays the only place with `edge-tts` audio and `ffmpeg` MP4 output;
+the Pages build links to the README for that.
 
 ## Reference analysis (yt-dlp)
 
