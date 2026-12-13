@@ -467,8 +467,15 @@
           <option value="other">Lainnya (anak / netral)</option>
         </select>
       </label>
-      <p class="field-note">Browser hanya menyediakan suara yang terpasang di sistem. Bila jenis yang dipilih tidak ada, halaman memakai suara terdekat yang tersedia.</p>
+      <label class="field">
+        <span>Musik latar</span>
+        <select id="music">
+          <option value="on" selected>Aktif (pad lembut)</option>
+          <option value="off">Hilangkan suara latar</option>
+        </select>
+      </label>
     </div>
+    <p class="field-note">Browser hanya menyediakan suara yang terpasang di sistem. Bila jenis yang dipilih tidak ada, halaman memakai suara terdekat yang tersedia.</p>
 
     <details class="llm" open>
       <summary>Latar · gambar</summary>
@@ -1042,7 +1049,10 @@
 
   // ---------------------------------------------------------------- music
 
+  const musicEnabled = () => !$("#music") || $("#music").value !== "off";
+
   function startMusic() {
+    if (!musicEnabled()) return null;
     if (state.music) return state.music;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
@@ -1729,9 +1739,10 @@ Return ONLY this JSON and nothing else:
       $("#downloadVideo").textContent = "Unduh video";
       state.recording = false;
       state.recorder = null;
+      const audio = music ? "musik + subtitle" : "subtitle saja, musik latar dimatikan";
       toast(ext === "mp4"
-        ? "Video MP4 diunduh: musik + subtitle, tanpa suara narator."
-        : "Browser ini belum bisa merekam MP4; video disimpan sebagai .webm (musik + subtitle).");
+        ? `Video MP4 diunduh: ${audio}, tanpa suara narator.`
+        : `Browser ini belum bisa merekam MP4; video disimpan sebagai .webm (${audio}).`);
     };
     recorder.start(500);
     await play();
@@ -1777,18 +1788,20 @@ Return ONLY this JSON and nothing else:
       const voice = pickVoice($("#language").value, narratorKind());
       $("#voiceBadge").textContent = voice ? voice.name.split(" ")[0] : "Web Speech";
       if (!voice) {
-        $("#voiceHint").textContent = "Browser belum menyediakan suara. Pasang paket suara sistem agar narasi terdengar.";
+        const sound = musicEnabled() ? "musik + subtitle" : "subtitle saja, musik latar dimatikan";
+        $("#voiceHint").textContent = `Browser belum menyediakan suara narasi, tetapi rekaman tetap berisi ${sound}. Pasang paket suara sistem agar narasi terdengar.`;
         return;
       }
       const kind = VOICE_KIND_LABEL[voiceKind(voice)] || "netral";
-      $("#voiceHint").textContent = `Narasi memakai suara "${voice.name}" (${kind}). Rekaman .webm berisi musik + subtitle, tanpa suara narator.`;
+      const sound = musicEnabled() ? "musik + subtitle" : "subtitle saja, musik latar dimatikan";
+      $("#voiceHint").textContent = `Narasi memakai suara "${voice.name}" (${kind}). Rekaman berisi ${sound}, tanpa suara narator.`;
     };
     if ("speechSynthesis" in window) {
       refreshVoices();
       speechSynthesis.onvoiceschanged = refreshVoices;
     } else {
+      refreshVoices();
       $("#voiceBadge").textContent = "tidak tersedia";
-      $("#voiceHint").textContent = "Browser ini tidak punya Web Speech API; video tetap bisa direkam tanpa narasi.";
     }
 
     refreshLlmBadge();
@@ -1835,6 +1848,15 @@ Return ONLY this JSON and nothing else:
     $("#narrator").addEventListener("change", () => {
       refreshVoices();
       if (!state.playing) drawPreview();
+    });
+    $("#music").addEventListener("change", () => {
+      if (!musicEnabled() && state.music) {
+        const music = state.music;
+        music.master.gain.setTargetAtTime(0, music.ac.currentTime, 0.15);
+        setTimeout(() => music.stop(), 600);
+        state.music = null;
+      }
+      refreshVoices();
     });
     window.addEventListener("beforeunload", () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); });
   }

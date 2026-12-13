@@ -191,8 +191,11 @@ key, default model `openai-fast`), AI backgrounds per scene from
 cards, karaoke subtitles, Web Speech narration synced through `onboundary`, a
 **Suara narasi** picker (`#narrator`: auto/female/male/other) that infers voice
 gender from well-known names via `voiceKind()` and nudges pitch, a
-WebAudio pad, and a MediaRecorder export behind the **Unduh video** button next
-to **Putar** (music + subtitles only, since browser TTS audio cannot be captured).
+WebAudio pad (gated by the **Musik latar** select, so `startMusic()` returns
+`null` and the recording gets no audio track when it is set to
+"Hilangkan suara latar"), and a MediaRecorder export behind the **Unduh video**
+button next to **Putar** (music + subtitles only, since browser TTS audio cannot
+be captured).
 `pickVideoMime()` asks for MP4 (H.264/AAC) first, so Chrome 111+, Edge, and Safari
 save `.mp4`; Firefox and older builds fall through to VP9/VP8 WebM and
 `videoExt()` names the file after whatever mime was actually recorded.

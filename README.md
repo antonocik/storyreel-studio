@@ -36,8 +36,9 @@ latar prosedural, jadi hasilnya tetap konsisten tanpa kunci gambar.
 Versi statis berjalan penuh di browser tanpa server: naskah dan latar dari
 Pollinations, narasi lewat Web Speech API, subtitle karaoke yang menyorot kata
 yang sedang diucapkan (barisnya ikut bergulir seperti karaoke), dan rekaman lewat
-MediaRecorder. Tombol **Unduh video** di sebelah **Putar** merekam seluruh
-cerita lalu menyimpan **MP4** (H.264/AAC) di Chrome 111+, Edge, dan Safari;
+MediaRecorder. Pilihan **Musik latar** di sebelah **Suara narasi** bisa
+dimatikan (**Hilangkan suara latar**) agar rekaman hanya berisi subtitle. Tombol
+**Unduh video** di sebelah **Putar** merekam seluruh cerita lalu menyimpan **MP4** (H.264/AAC) di Chrome 111+, Edge, dan Safari;
 Firefox dan browser lama belum bisa merekam MP4, jadi berkasnya disimpan sebagai
 `.webm`. Klik kedua mengunduh ulang berkas yang sama tanpa merekam lagi. Pilihan **Suara narasi** (otomatis, perempuan, laki-laki,
 lainnya) memakai suara Web Speech yang terpasang di sistem; bila jenis itu tidak
