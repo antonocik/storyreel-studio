@@ -199,8 +199,6 @@
     color: var(--ink); border-color: var(--accent-line);
     background: var(--accent-soft);
   }
-  .model-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
-  .model-chips .chip { font-size: 11px; padding: 4px 10px; }
   .ai-status {
     display: flex; align-items: center; gap: 8px; margin: 10px 0 0;
     font-size: 11.5px; color: var(--ink-faint); line-height: 1.5;
@@ -269,25 +267,6 @@
   details.llm .llm-body > *:last-child { margin-bottom: 0; }
   details.llm .row { margin-bottom: 2px; }
 
-  details#ollamaHelp {
-    margin-top: 12px; border: 1px solid var(--accent-line); border-radius: var(--r-sm);
-    background: rgba(245, 165, 36, 0.06); overflow: hidden;
-  }
-  details#ollamaHelp > summary {
-    cursor: pointer; padding: 10px 12px; font-size: 12px; font-weight: 600;
-    color: var(--accent-bright); list-style: none;
-  }
-  details#ollamaHelp > summary::-webkit-details-marker { display: none; }
-  details#ollamaHelp[open] > summary { border-bottom: 1px solid var(--accent-line); }
-  details#ollamaHelp .field-note { padding: 12px; margin: 0; }
-  details#ollamaHelp .field-note p { margin: 0 0 8px; }
-  details#ollamaHelp .field-note p:last-child { margin-bottom: 0; }
-
-  .check {
-    display: flex; align-items: center; gap: 9px; font-size: 12.5px;
-    color: var(--ink-dim); cursor: pointer; margin: 2px 0 0;
-  }
-  .check input { accent-color: var(--accent); width: 15px; height: 15px; flex: none; }
   [hidden] { display: none !important; }
   .field-note { font-size: 11.5px; color: var(--ink-faint); margin: 10px 0 0; line-height: 1.6; }
   .field-note p { margin: 0 0 8px; }
@@ -418,7 +397,7 @@
     </div>
   </div>
   <div class="badges">
-    <span class="badge"><span class="dot"></span>Naskah <b id="llmBadge">gemini</b></span>
+    <span class="badge"><span class="dot"></span>Naskah <b id="llmBadge">pollinations</b></span>
     <span class="badge"><span class="dot"></span>Narasi <b id="voiceBadge">Web Speech</b></span>
     <span class="badge"><span class="dot"></span>Render <b>canvas</b></span>
     <a class="badge" href="https://github.com/antonocik/storyreel-studio" target="_blank" rel="noopener">Repo ↗</a>
@@ -485,84 +464,38 @@
           <span>Sumber latar</span>
           <select id="mediaMode">
             <option value="auto" selected>Ikuti penulis naskah (disarankan)</option>
-            <option value="freellm">Gambar AI · FreeLLMAPI</option>
-            <option value="gemini">Gambar AI · Gemini</option>
+            <option value="pollinations">Gambar AI · Pollinations</option>
             <option value="procedural">Prosedural (gratis, tanpa jaringan)</option>
           </select>
         </label>
         <div class="ai-status" id="mediaStatus">
           <span class="dot"></span>
-          <span id="mediaStatusText">Menunggu pilihan penyedia naskah…</span>
+          <span id="mediaStatusText">Pollinations siap · gambar gratis tanpa kunci.</span>
         </div>
-        <p class="field-note" id="mediaNote">Latar mengikuti penyedia naskah: FreeLLMAPI lewat <code>/v1/images/generations</code>, Gemini lewat model gambarnya. Babak yang gagal tetap memakai latar prosedural, jadi video tidak pernah batal.</p>
+        <p class="field-note" id="mediaNote">Latar diambil dari Pollinations tanpa kunci dan tanpa pendaftaran. Pollinations membatasi satu gambar tiap 45 detik, jadi latar disiapkan bergiliran; babak yang gagal tetap memakai latar prosedural.</p>
         <button class="ghost mt-sm" id="prepMedia" type="button">Siapkan latar sekarang</button>
       </div>
     </details>
 
     <details class="llm" open>
-      <summary>Penulis naskah · AI gratis</summary>
+      <summary>Penulis naskah · Pollinations (gratis)</summary>
       <div class="llm-body">
         <div class="row">
           <label class="field">
-            <span>Penyedia gratis</span>
-            <select id="llmProvider">
-              <option value="gemini" selected>Gemini · kuota gratis Google</option>
-              <option value="freellm">FreeLLMAPI · router Anda</option>
-              <option value="groq">Groq · kuota gratis</option>
-              <option value="ollama">Ollama lokal · tanpa kunci</option>
-            </select>
+            <span>Penyedia</span>
+            <input type="text" value="Pollinations · 100% gratis, tanpa kunci" readonly>
           </label>
           <label class="field" id="modelField">
             <span>Model</span>
-            <input type="text" id="model" value="gemini-3.5-flash" list="modelOptions" spellcheck="false" autocomplete="off">
-            <datalist id="modelOptions"></datalist>
+            <input type="text" id="model" value="openai-fast" spellcheck="false" autocomplete="off">
           </label>
-        </div>
-        <div class="model-chips" id="modelChips">
-          <button class="chip" type="button" data-model="kilo-auto/free">kilo-auto/free</button>
-          <button class="chip" type="button" data-model="auto:smart">auto:smart</button>
-          <button class="chip" type="button" data-model="auto:fast">auto:fast</button>
-          <button class="chip" type="button" data-model="auto">auto</button>
         </div>
         <div class="ai-status" id="llmStatus">
           <span class="dot"></span>
-          <span id="llmStatusText">Router belum diperiksa.</span>
+          <span id="llmStatusText">Pollinations gratis · tanpa kunci.</span>
         </div>
-        <label class="field" id="baseField">
-          <span>Alamat router</span>
-          <input type="url" id="llmBase" value="" placeholder="https://alamat-router-anda/v1" spellcheck="false" autocomplete="off">
-        </label>
-        <label class="field" id="keyField">
-          <span>API key gratis</span>
-          <input type="password" id="apiKey" placeholder="freellmapi-… (unified key dari dasbor)" autocomplete="off" spellcheck="false">
-        </label>
-        <label class="check"><input type="checkbox" id="remember"> <span>Ingat kunci & alamat di browser ini</span></label>
-        <p class="field-note" id="providerNote">FreeLLMAPI menggabungkan puluhan kuota gratis di balik satu endpoint OpenAI-compatible. Isi <b>Alamat router</b> dengan alamat instance Anda sendiri — halaman ini tidak punya alamat bawaan dan tidak menghubungi host mana pun sampai Anda mengisinya.</p>
-        <details id="freellmHelp">
-          <summary>FreeLLMAPI belum tersambung? Buka empat penyebab dan solusinya</summary>
-          <div class="field-note">
-            <p><b>1. Alamat router belum diisi.</b> Tanpa alamat, halaman ini tidak memanggil ke mana pun. Jalankan FreeLLMAPI di mesin atau VPS Anda, buka dasbornya, isi kunci provider gratis (Google, Groq, Cerebras, Mistral, OpenRouter, …) di halaman <b>Keys</b>, salin <b>unified key</b>, lalu tempel alamat router yang dicetak kontainer ke kolom di atas.</p>
-            <p><b>2. Router menolak halaman ini (CORS).</b> Bawaan FreeLLMAPI hanya mengizinkan origin dasbornya. Tambahkan origin halaman ini ke <code>.env</code> router, lalu jalankan ulang:</p>
-            <p><code>DASHBOARD_ORIGINS=https://antonocik.github.io</code> lalu <code>docker compose up -d</code></p>
-            <p><b>3. Alamat router salah.</b> Alamat harus berakhir di <code>/v1</code> dan memakai skema <code>https://</code> bila routernya di VPS. Halaman HTTPS tidak boleh memanggil alamat <code>http://</code> biasa.</p>
-            <p><b>4. Browser memblokir akses jaringan lokal.</b> Chrome versi baru meminta izin sebelum halaman internet menyentuh <code>127.0.0.1</code>. Klik ikon di kiri address bar, izinkan akses jaringan lokal, lalu muat ulang halaman ini.</p>
-            <p>Paling praktis: jalankan aplikasi penuh di komputer Anda (<code>http://localhost:12000</code>). Di sana router dipanggil oleh server, jadi tidak ada CORS atau izin jaringan lokal sama sekali.</p>
-          </div>
-        </details>
-        <details id="ollamaHelp" hidden>
-          <summary>Ollama tidak tersambung? Buka tiga penyebab dan solusinya</summary>
-          <div class="field-note">
-            <p><b>1. Ollama belum jalan.</b> Jalankan <code>ollama serve</code>, lalu pastikan modelnya ada: <code>ollama pull qwen2.5:7b</code>.</p>
-            <p><b>2. Ollama menolak halaman ini (CORS).</b> Secara bawaan Ollama hanya melayani halaman dari komputer itu sendiri. Izinkan domain ini, lalu jalankan ulang Ollama:</p>
-            <p><b>Terminal</b> <code>OLLAMA_ORIGINS=* ollama serve</code></p>
-            <p><b>Linux (systemd)</b> <code>sudo systemctl edit ollama.service</code>, tambahkan <code>Environment="OLLAMA_ORIGINS=*"</code>, lalu <code>sudo systemctl restart ollama</code></p>
-            <p><b>macOS</b> <code>launchctl setenv OLLAMA_ORIGINS "*"</code>, lalu keluar dari Ollama di menu bar dan buka lagi</p>
-            <p><b>Windows</b> <code>setx OLLAMA_ORIGINS "*"</code>, lalu tutup Ollama dari tray dan jalankan lagi</p>
-            <p><b>3. Browser memblokir akses jaringan lokal.</b> Chrome versi baru meminta izin sebelum halaman internet menyentuh <code>127.0.0.1</code>. Klik ikon di kiri address bar, izinkan akses jaringan lokal, lalu muat ulang halaman ini.</p>
-            <p>Paling praktis: jalankan aplikasi penuh di komputer Anda (<code>http://localhost:12000</code>). Di sana Ollama dipanggil oleh server, jadi tidak ada CORS atau izin jaringan lokal sama sekali.</p>
-          </div>
-        </details>
-        <button class="ghost" id="testKey" type="button" class="mt-sm">Tes koneksi</button>
+        <p class="field-note" id="providerNote">Pollinations menyediakan teks dan gambar tanpa kunci, tanpa pendaftaran, dan tanpa kartu kredit. Batas gratisnya satu balasan tiap 45 detik; model <code>openai-fast</code> paling cepat.</p>
+        <button class="ghost mt-sm" id="testKey" type="button">Tes koneksi</button>
       </div>
     </details>
 
@@ -571,7 +504,7 @@
       <button class="ghost" id="demo">Isi contoh</button>
       <button class="ghost" id="offline" hidden>Pakai cerita contoh</button>
     </div>
-    <p class="hint" id="status">Naskah dibuat oleh AI gratis: FreeLLMAPI, Gemini, Groq, atau Ollama lokal.</p>
+    <p class="hint" id="status">Naskah dan latar dibuat oleh Pollinations — AI 100% gratis, tanpa kunci.</p>
   </section>
 
   <section class="panel">
@@ -617,7 +550,7 @@
   </section>
 
   <footer>
-    <p><b>Web Edition</b> menjalankan seluruh pipeline di browser: naskah dari AI gratis (Gemini/Groq/Ollama), latar sinematik digambar dengan canvas, narasi lewat Web Speech API, subtitle karaoke dibakar ke gambar, dan rekaman memakai MediaRecorder.</p>
+    <p><b>Web Edition</b> menjalankan seluruh pipeline di browser: naskah dan latar dari Pollinations (gratis tanpa kunci), narasi lewat Web Speech API, subtitle karaoke dibakar ke gambar, dan rekaman memakai MediaRecorder.</p>
     <p>Butuh MP4 dengan narasi <code>edge-tts</code>, gambar AI, thumbnail, dan deskripsi YouTube? Jalankan aplikasi penuhnya: <a href="https://github.com/antonocik/storyreel-studio#cara-menjalankan" target="_blank" rel="noopener">instruksi di README</a>.</p>
   </footer>
 </main>
@@ -954,67 +887,48 @@
     return `Cinematic still, ${base}, ${style}, 35mm film, no text, no watermark`;
   }
 
-  async function geminiImage(scene) {
-    const key = aiKey();
-    if (!key) throw new Error("Isi kunci Gemini dulu untuk latar AI.");
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: visualPrompt(scene) }] }] }),
-    });
-    const payload = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(describeError(res.status, payload));
-    const part = (payload?.candidates?.[0]?.content?.parts || []).find((item) => item.inlineData?.data);
-    if (!part) throw new Error("Gemini tidak mengembalikan gambar.");
-    const img = new Image();
-    img.src = `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
-    await img.decode();
-    return img;
-  }
+  const POLLINATIONS_IMAGE = "https://image.pollinations.ai/prompt";
 
-  async function freellmImage(scene) {
-    const base = llmBase();
-    const headers = { "Content-Type": "application/json" };
-    if (aiKey()) headers.Authorization = `Bearer ${aiKey()}`;
-    const res = await fetch(`${base}/images/generations`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ model: "auto", prompt: visualPrompt(scene), response_format: "b64_json" }),
+  async function pollinationsImage(scene, seed) {
+    // Pollinations rejects seeds above 2^31-1.
+    const safeSeed = Math.abs(Number(seed) || 1) % 2147483647 || 1;
+    const params = new URLSearchParams({
+      width: String(W), height: String(H), nologo: "true",
+      seed: String(safeSeed), referrer: "storyreel-studio",
     });
-    const payload = await res.json().catch(() => null);
-    if (!res.ok) {
-      const detail = String(payload?.error?.message || "");
-      if (/image providers failed/i.test(detail)) {
-        throw new Error("router tidak mendapat gambar dari penyedia gambarnya (kuota Pollinations habis atau ditolak). Pilih Prosedural atau Gemini.");
+    const url = `${POLLINATIONS_IMAGE}/${encodeURIComponent(visualPrompt(scene))}?${params}`;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.ok) {
+        const blob = await res.blob();
+        const img = new Image();
+        img.src = URL.createObjectURL(blob);
+        await img.decode();
+        img.dataset.provider = "Pollinations";
+        return img;
+      }
+      const payload = await res.json().catch(() => null);
+      const retryable = res.status === 402 || res.status === 429 || res.status === 503;
+      if (retryable && attempt < 2) {
+        const wait = Math.min(Math.max(Number(res.headers.get("retry-after")) || 5, 5), 60);
+        $("#status").textContent = `Batas gratis Pollinations · menunggu ${wait} detik…`;
+        await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+        continue;
       }
       throw new Error(describeError(res.status, payload));
     }
-    const item = (payload?.data || [])[0] || {};
-    const src = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
-    if (!src) throw new Error("FreeLLMAPI tidak mengembalikan gambar.");
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = src;
-    await img.decode();
-    img.dataset.routerModel = payload?.model || item.model || "";
-    img.dataset.routerProvider = payload?.provider || "";
-    return img;
+    throw new Error("Pollinations tidak mengembalikan gambar. Coba lagi nanti.");
   }
 
-  // "auto" means the background follows whoever writes the script, so the two
-  // panels cannot drift apart: pick FreeLLMAPI, get FreeLLMAPI images.
+  // "auto" means the background follows the writer, so both panels stay on Pollinations.
   function mediaSource() {
     const mode = $("#mediaMode").value;
-    if (mode !== "auto") return mode;
-    const provider = aiProvider();
-    return provider === "freellm" || provider === "gemini" ? provider : "procedural";
+    return mode === "auto" ? "pollinations" : mode;
   }
 
   const MEDIA_NOTES = {
     procedural: "Prosedural menggambar sendiri di canvas: selalu jalan, tanpa jaringan dan tanpa kunci.",
-    gemini: "Gambar AI Gemini memakai kunci yang sama dengan penulis naskah; babak yang gagal kembali ke latar prosedural.",
-    freellm: "FreeLLMAPI menggambar lewat /v1/images/generations: router meneruskan ke model gambar gratis yang tersedia (misalnya Sana lewat Pollinations). Kuotanya terbatas, jadi babak yang ditolak tetap memakai latar prosedural.",
+    pollinations: "Pollinations menggambar gratis tanpa kunci, satu gambar tiap 45 detik. Babak yang gagal tetap memakai latar prosedural.",
   };
 
   function refreshMediaNote() {
@@ -1022,18 +936,15 @@
     if (!note) return;
     const source = mediaSource();
     const mode = $("#mediaMode").value;
-    const label = { procedural: "prosedural", gemini: "Gemini", freellm: "FreeLLMAPI" }[source] || source;
+    const label = source === "procedural" ? "prosedural" : "Pollinations";
     note.textContent = `${MEDIA_NOTES[source] || ""} Sumber aktif sekarang: ${label}.`;
     const box = $("#mediaStatus");
     const text = $("#mediaStatusText");
     if (!box || !text) return;
     const follows = mode === "auto" ? " · mengikuti penulis naskah" : "";
-    if (source === "freellm") {
-      box.className = `ai-status ${aiKey() ? "ok" : "warn"}`;
-      text.textContent = `Gambar lewat ${llmBase()}${follows}${aiKey() ? "" : " · unified key belum diisi"}.`;
-    } else if (source === "gemini") {
-      box.className = `ai-status ${aiKey() ? "ok" : "warn"}`;
-      text.textContent = `Gambar lewat Gemini${follows}${aiKey() ? "" : " · kunci Gemini belum diisi"}.`;
+    if (source === "pollinations") {
+      box.className = "ai-status ok";
+      text.textContent = `Gambar lewat Pollinations${follows} · gratis tanpa kunci.`;
     } else {
       box.className = "ai-status ok";
       text.textContent = `Latar digambar di canvas, tanpa jaringan${follows}.`;
@@ -1043,23 +954,21 @@
   async function prepareMedia(token) {
     const source = mediaSource();
     if (source === "procedural" || !state.scenes.length) return;
-    if (source === "gemini" && !aiKey()) { toast("Latar Gemini butuh kunci Gemini; memakai latar prosedural."); return; }
-    const label = source === "gemini" ? "Gemini" : "FreeLLMAPI";
     let failures = 0;
-    let drawn = 0;
-    let backend = "";
+    let drawn = state.scenes.filter((scene) => scene.image).length;
+    if (drawn === state.scenes.length) {
+      $("#status").textContent = "Latar AI siap (Pollinations).";
+      return;
+    }
     let lastError = "";
     for (let i = 0; i < state.scenes.length; i++) {
       if (token !== state.token) return;
       const scene = state.scenes[i];
       if (scene.image) continue;
-      $("#status").textContent = `Menggambar latar ${i + 1}/${state.scenes.length} (${label})…`;
+      $("#status").textContent = `Menggambar latar ${i + 1}/${state.scenes.length} (Pollinations)…`;
       try {
-        scene.image = source === "gemini" ? await geminiImage(scene) : await freellmImage(scene);
+        scene.image = await pollinationsImage(scene, (state.story?.seed || 1) + i);
         drawn += 1;
-        backend = scene.image.dataset.routerModel
-          ? `${scene.image.dataset.routerModel}${scene.image.dataset.routerProvider ? ` · ${scene.image.dataset.routerProvider}` : ""}`
-          : backend;
       } catch (err) {
         console.warn(`latar ${i} gagal:`, err);
         failures += 1;
@@ -1070,17 +979,17 @@
     if (token !== state.token) return;
     $("#status").textContent = failures
       ? `Latar AI siap untuk ${drawn} babak, ${failures} memakai prosedural.`
-      : `Latar AI siap${backend ? ` (${backend})` : ""}.`;
+      : "Latar AI siap (Pollinations).";
     const note = $("#mediaNote");
     if (note) {
       note.textContent = failures
         ? `${MEDIA_NOTES[source]} ${drawn} babak memakai gambar AI, ${failures} jatuh ke prosedural. Penyebab terakhir: ${lastError}`
-        : `${MEDIA_NOTES[source]} ${drawn} babak memakai gambar AI${backend ? ` (${backend})` : ""}.`;
+        : `${MEDIA_NOTES[source]} ${drawn} babak memakai gambar AI.`;
     }
     const pill = $("#mediaStatus");
     if (pill && failures) {
       pill.className = "ai-status warn";
-      $("#mediaStatusText").textContent = `${drawn} dari ${drawn + failures} babak dapat gambar AI · sisanya prosedural. Pilih Prosedural atau Gemini bila penyedia gambar terus menolak.`;
+      $("#mediaStatusText").textContent = `${drawn} dari ${drawn + failures} babak dapat gambar AI · sisanya prosedural. Pilih Prosedural bila Pollinations terus menolak.`;
     }
   }
 
@@ -1307,299 +1216,79 @@ Return ONLY this JSON and nothing else:
 
   const SYSTEM_PROMPT = "You are a screenwriter for a story-recap YouTube channel. You answer with one JSON object and nothing else.";
 
-  const PROVIDERS = {
-    freellm: {
-      label: "FreeLLMAPI",
-      model: "kilo-auto/free",
-      needsKey: true,
-      needsBase: true,
-      placeholder: "freellmapi-… (unified key dari dasbor)",
-      note: "FreeLLMAPI (github.com/tashfeenahmed/freellmapi) menyatukan puluhan kuota gratis — Google, Groq, Cerebras, Mistral, OpenRouter, Cloudflare — di balik satu endpoint OpenAI-compatible. Kunci hanya dikirim ke router di komputer Anda, bukan ke pihak lain.",
-    },
-    gemini: {
-      label: "Gemini",
-      model: "gemini-3.5-flash",
-      needsKey: true,
-      placeholder: "kunci dari aistudio.google.com/apikey",
-      note: "Gemini memberi kuota gratis tanpa kartu kredit (aistudio.google.com/apikey). Kunci dikirim langsung dari browser ke Google, tidak lewat server mana pun.",
-    },
-    groq: {
-      label: "Groq",
-      model: "llama-3.3-70b-versatile",
-      needsKey: true,
-      placeholder: "kunci dari console.groq.com/keys",
-      note: "Groq memberi kuota gratis (console.groq.com/keys) dan menjawab sangat cepat. Kunci dikirim langsung dari browser ke Groq.",
-    },
-    ollama: {
-      label: "Ollama",
-      model: "qwen2.5:7b",
-      needsKey: false,
-      placeholder: "",
-      note: "Ollama berjalan di komputer Anda tanpa kunci dan tanpa biaya: pasang dari ollama.com, jalankan `ollama serve`, lalu `ollama pull qwen2.5:7b`. Izinkan halaman ini dengan OLLAMA_ORIGINS=*.",
-    },
-  };
-
-  const aiProvider = () => $("#llmProvider").value;
-  const aiConfig = () => PROVIDERS[aiProvider()] || PROVIDERS.gemini;
-  const aiKey = () => $("#apiKey").value.trim();
-  const aiModel = () => $("#model").value.trim() || aiConfig().model;
-  // Empty means "not configured": nothing is contacted until the user names a host.
-  const llmBase = () => $("#llmBase").value.trim().replace(/\/+$/, "");
-
-  let lastProvider = "freellm";
-  let llmModels = [];
-
-  function syncProviderFields() {
-    const cfg = aiConfig();
-    $("#keyField").hidden = !cfg.needsKey;
-    $("#baseField").hidden = !cfg.needsBase;
-    $("#testKey").hidden = !(cfg.needsKey || cfg.needsBase);
-    $("#freellmHelp").hidden = aiProvider() !== "freellm";
-    $("#providerNote").textContent = cfg.note;
-    $("#apiKey").placeholder = cfg.placeholder;
-    const previous = PROVIDERS[lastProvider];
-    const current = $("#model").value.trim();
-    if (!current || (previous && current === previous.model)) $("#model").value = cfg.model;
-    lastProvider = aiProvider();
-    $("#modelChips").hidden = aiProvider() !== "freellm";
-    refreshMediaNote();
-    refreshLlmBadge();
-    refreshProviderStatus();
-  }
-
-  function populateModels(names) {
-    llmModels = Array.isArray(names) ? names : [];
-    const list = $("#modelOptions");
-    if (list) {
-      list.innerHTML = "";
-      llmModels.slice(0, 500).forEach((name) => {
-        const option = document.createElement("option");
-        option.value = name;
-        list.appendChild(option);
-      });
-    }
-    refreshProviderStatus();
-  }
+  const POLLINATIONS_TEXT = "https://text.pollinations.ai/openai";
+  const POLLINATIONS_MODELS = "https://text.pollinations.ai/models";
+  const DEFAULT_MODEL = "openai-fast";
+  const aiModel = () => $("#model").value.trim() || DEFAULT_MODEL;
 
   function refreshProviderStatus() {
     const box = $("#llmStatus");
     const text = $("#llmStatusText");
     if (!box || !text) return;
-    const provider = aiProvider();
-    if (provider !== "freellm") {
-      box.className = "ai-status";
-      text.textContent = provider === "ollama"
-        ? "Tanpa kunci · berjalan di komputer Anda."
-        : `Kunci ${aiConfig().label} dikirim langsung dari browser, tidak lewat server lain.`;
-      return;
-    }
-    if (!aiKey()) {
-      box.className = "ai-status warn";
-      text.textContent = `Belum ada unified key · router ${llmBase()} belum dipakai.`;
-      return;
-    }
-    if (llmModels.length) {
-      box.className = "ai-status ok";
-      text.textContent = `Router aktif · ${llmModels.length} model terbaca · ${llmBase()}`;
-      return;
-    }
-    box.className = "ai-status";
-    text.textContent = `Tekan "Tes koneksi" untuk membaca daftar model di ${llmBase()}.`;
-  }
-
-  function saveKey() {
-    try {
-      const key = aiKey();
-      const payload = { key, provider: aiProvider(), base: llmBase(), model: aiModel() };
-      if ($("#remember").checked && (key || payload.base)) localStorage.setItem("srs.ai", JSON.stringify(payload));
-      else localStorage.removeItem("srs.ai");
-    } catch (err) { /* storage can be blocked */ }
+    box.className = "ai-status ok";
+    text.textContent = `Pollinations gratis · tanpa kunci · model ${aiModel()}.`;
   }
 
   function refreshLlmBadge() {
-    const cfg = aiConfig();
-    $("#llmBadge").textContent = `${cfg.label.toLowerCase()} · ${aiModel()}`;
-    $("#llmBadge").title = cfg.needsBase && !llmBase()
-      ? "Isi Alamat router FreeLLMAPI (instance Anda) untuk memakai penyedia ini"
-      : cfg.needsKey && !aiKey()
-        ? `Isi ${cfg.needsBase ? "unified key FreeLLMAPI" : "kunci gratis"} untuk mulai menulis`
-        : `${cfg.note}${cfg.needsBase ? ` Router: ${llmBase()}` : ""}`;
+    const badge = $("#llmBadge");
+    badge.textContent = `pollinations · ${aiModel()}`;
+    badge.title = "Pollinations: teks dan gambar gratis tanpa kunci. Batas gratis: satu balasan tiap 45 detik.";
   }
 
   function describeError(status, payload) {
     const message = String(payload?.error?.message || payload?.message || "");
-    if (status === 401 || status === 403) return "Kunci ditolak. Periksa kunci gratisnya (401/403).";
-    if (status === 429) return "Kuota gratis sedang terpakai (429). Tunggu sebentar lalu coba lagi.";
-    if (status === 404) return "Model itu tidak tersedia. Ganti nama model di panel AI gratis.";
-    if (status >= 500) return `Server AI gratis sedang sibuk (${status}). Coba lagi sebentar.`;
-    return message ? `AI gratis menolak permintaan (${status}): ${message.slice(0, 140)}` : `AI gratis membalas ${status}`;
+    if (status === 401 || status === 403) return "Model ini butuh kunci Pollinations. Pakai model gratis seperti openai-fast.";
+    if (status === 402) {
+      if (/image every/i.test(message)) return "Batas gratis Pollinations: satu gambar tiap 45 detik. Tunggu sebentar lalu coba lagi.";
+      if (/reply every/i.test(message)) return "Batas gratis Pollinations: satu balasan tiap 45 detik. Tunggu sebentar lalu coba lagi.";
+      return message || "Kuota gratis Pollinations sedang habis. Coba lagi nanti.";
+    }
+    if (status === 429) return "Kuota gratis Pollinations sedang terpakai. Tunggu sebentar lalu coba lagi.";
+    if (status === 404) return "Model itu tidak tersedia di Pollinations. Pakai openai-fast.";
+    if (status === 400) return "Pollinations menolak parameter permintaan. Coba lagi.";
+    if (status >= 500) return `Server Pollinations sedang sibuk (${status}). Coba lagi sebentar.`;
+    return message ? `Pollinations menolak permintaan (${status}): ${message.slice(0, 140)}` : `Pollinations membalas ${status}`;
   }
 
-  const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
-  const OLLAMA_BASES = ["http://127.0.0.1:11434", "http://localhost:11434"];
-
-  // A blocked CORS request rejects like a dead server, so a no-cors probe is
-  // what separates "not running" from "running but refusing this origin".
-  async function freellmStatus() {
-    const base = llmBase();
-    if (!base) return { state: "unset", base: "", names: [] };
-    const headers = aiKey() ? { Authorization: `Bearer ${aiKey()}` } : {};
-    try {
-      const res = await fetch(`${base}/models`, { cache: "no-store", headers });
-      const payload = await res.json().catch(() => null);
-      if (res.ok) return { state: "ok", base, names: (payload?.data || []).map((item) => item.id || item) };
-      if (res.status === 401 || res.status === 403) return { state: "key", base, names: [] };
-    } catch (err) {
-      console.warn("freellm probe failed:", base, err);
-    }
-    try {
-      await fetch(`${base}/models`, { mode: "no-cors", cache: "no-store" });
-      return { state: "cors", base, names: [] };
-    } catch (err) {
-      console.warn("freellm no-cors probe failed:", base, err);
-    }
-    return { state: "down", base, names: [] };
-  }
-
-  async function ollamaStatus() {
-    for (const base of OLLAMA_BASES) {
-      try {
-        const res = await fetch(`${base}/api/tags`, { cache: "no-store" });
-        if (!res.ok) continue;
-        const payload = await res.json().catch(() => null);
-        return { state: "ok", base, names: (payload?.models || []).map((item) => item.name) };
-      } catch (err) {
-        console.warn("ollama probe failed:", base, err);
-      }
-    }
-    for (const base of OLLAMA_BASES) {
-      try {
-        await fetch(`${base}/api/tags`, { mode: "no-cors", cache: "no-store" });
-        return { state: "cors", base, names: [] };
-      } catch (err) {
-        console.warn("ollama no-cors probe failed:", base, err);
-      }
-    }
-    return { state: "down", base: OLLAMA_BASES[0], names: [] };
-  }
-
-  async function askGemini(system, prompt) {
-    const res = await fetch(`${GEMINI_BASE}/models/${encodeURIComponent(aiModel())}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey() },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.9, responseMimeType: "application/json" },
-      }),
-    });
+  async function pollinationsModels() {
+    const res = await fetch(POLLINATIONS_MODELS, { cache: "no-store" });
     const payload = await res.json().catch(() => null);
     if (!res.ok) throw new Error(describeError(res.status, payload));
-    const parts = payload?.candidates?.[0]?.content?.parts || [];
-    return parts.map((part) => part.text || "").join("");
+    return (Array.isArray(payload) ? payload : [])
+      .map((item) => item?.name || item)
+      .filter(Boolean);
   }
 
-  async function askOpenAICompatible(base, key, system, prompt) {
-    const body = {
-      model: aiModel(),
-      temperature: 0.9,
-      messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-    };
-    // The router refuses models that drop response_format, so it is only sent to
-    // providers that honour it; the JSON is extracted from the text either way.
-    if (aiProvider() !== "freellm") body.response_format = { type: "json_object" };
-    const res = await fetch(`${base}/chat/completions`, {
+  async function askModel(system, prompt) {
+    const res = await fetch(POLLINATIONS_TEXT, {
       method: "POST",
-      headers: key ? { "Content-Type": "application/json", Authorization: `Bearer ${key}` }
-                   : { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: aiModel(),
+        temperature: 0.9,
+        messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+      }),
     });
     const payload = await res.json().catch(() => null);
     if (!res.ok) throw new Error(describeError(res.status, payload));
     return payload?.choices?.[0]?.message?.content || "";
   }
 
-  async function askModel(system, prompt) {
-    const provider = aiProvider();
-    if (provider === "gemini") return askGemini(system, prompt);
-    if (provider === "groq") return askOpenAICompatible("https://api.groq.com/openai/v1", aiKey(), system, prompt);
-    if (provider === "freellm") {
-      const status = await freellmStatus();
-      if (status.state === "unset") {
-        $("#freellmHelp").hidden = false;
-        throw new Error("Isi Alamat router FreeLLMAPI dulu (alamat instance Anda, berakhir di /v1).");
-      }
-      if (status.state === "cors") {
-        $("#freellmHelp").hidden = false;
-        throw new Error(`Router FreeLLMAPI menjawab di ${status.base}, tetapi menolak halaman ini (CORS). Tambahkan origin halaman ini ke DASHBOARD_ORIGINS — lihat petunjuk di panel penulis.`);
-      }
-      if (status.state === "key") {
-        $("#freellmHelp").hidden = false;
-        throw new Error("Unified key FreeLLMAPI ditolak router (401/403). Salin ulang dari halaman Keys.");
-      }
-      if (status.state !== "ok") {
-        $("#freellmHelp").hidden = false;
-        throw new Error(`FreeLLMAPI tidak bisa dihubungi di ${status.base}. Jalankan routernya lebih dulu, atau ubah Alamat router di panel penulis.`);
-      }
-      populateModels(status.names);
-      return askOpenAICompatible(status.base, aiKey(), system, prompt);
-    }
-    const status = await ollamaStatus();
-    if (status.state !== "ok") {
-      $("#ollamaHelp").hidden = false;
-      throw new Error(status.state === "cors"
-        ? "Ollama hidup, tetapi menolak halaman ini (CORS). Jalankan ulang dengan OLLAMA_ORIGINS=* — lihat petunjuk di panel penulis."
-        : "Ollama tidak bisa dihubungi dari halaman ini. Tiga penyebab: server belum jalan, OLLAMA_ORIGINS belum di-set, atau browser memblokir akses jaringan lokal — lihat petunjuk di panel penulis.");
-    }
-    return askOpenAICompatible(`${status.base}/v1`, "", system, prompt);
-  }
-
   async function checkKey() {
-    const provider = aiProvider();
     try {
-      if (provider === "freellm") {
-        const status = await freellmStatus();
-        $("#freellmHelp").hidden = status.state === "ok";
-        if (status.state === "unset") {
-          return { ok: false, message: "Isi Alamat router FreeLLMAPI dulu; halaman ini tidak memakai alamat bawaan." };
-        }
-        if (status.state === "cors") {
-          return { ok: false, message: `Router menjawab di ${status.base}, tetapi CORS menolak halaman ini. Tambahkan origin halaman ini ke DASHBOARD_ORIGINS router.` };
-        }
-        if (status.state === "key") {
-          return { ok: false, message: "Unified key ditolak router (401/403). Salin ulang dari halaman Keys FreeLLMAPI." };
-        }
-        if (status.state !== "ok") {
-          return { ok: false, message: `FreeLLMAPI tidak bisa dihubungi di ${status.base}. Jalankan routernya lebih dulu (petunjuknya sudah dibuka di panel ini).` };
-        }
-        populateModels(status.names);
-        return { ok: true, message: `FreeLLMAPI siap di ${status.base} (${status.names.length} model gratis). Model auto:smart memilih yang kuotanya masih tersisa.` };
-      }
-      if (provider === "ollama") {
-        const status = await ollamaStatus();
-        if (status.state !== "ok") {
-          $("#ollamaHelp").hidden = false;
-          return { ok: false, message: status.state === "cors"
-            ? `Ollama hidup di ${status.base}, tetapi menolak halaman ini (CORS). Jalankan ulang dengan OLLAMA_ORIGINS=* — petunjuknya sudah dibuka di panel ini.`
-            : "Ollama tidak bisa dihubungi dari halaman ini. Cek tiga penyebab di petunjuk yang sudah dibuka di panel ini." };
-        }
-        if (status.names.length && !status.names.some((name) => name.startsWith(aiModel()))) {
-          return { ok: false, message: `Model ${aiModel()} belum diunduh. Jalankan: ollama pull ${aiModel()}` };
-        }
-        return { ok: true, message: `Ollama siap di ${status.base} (${status.names.length} model).` };
-      }
-      if (!aiKey()) return { ok: false, message: "Isi kunci gratis dulu." };
-      const url = provider === "gemini" ? `${GEMINI_BASE}/models` : "https://api.groq.com/openai/v1/models";
-      const headers = provider === "gemini" ? { "x-goog-api-key": aiKey() } : { Authorization: `Bearer ${aiKey()}` };
-      const res = await fetch(url, { headers });
-      if (res.ok) return { ok: true, message: "Kunci gratis valid." };
-      const payload = await res.json().catch(() => null);
-      return { ok: false, message: describeError(res.status, payload) };
+      const names = await pollinationsModels();
+      if (!names.length) return { ok: true, message: "Pollinations siap (daftar model kosong, tetapi endpoint menjawab)." };
+      return {
+        ok: true,
+        message: names.includes(aiModel())
+          ? `Pollinations siap · ${names.length} model gratis (${names.slice(0, 6).join(", ")}).`
+          : `Pollinations siap, tetapi ${aiModel()} tidak ada di daftar gratis (${names.slice(0, 6).join(", ")}).`,
+      };
     } catch (err) {
-      console.warn("provider check failed:", err);
-      return { ok: false, message: provider === "ollama"
-        ? "Ollama tidak bisa dihubungi. Jalankan `ollama serve` dengan OLLAMA_ORIGINS=*."
-        : "Tidak bisa menghubungi penyedia AI (jaringan atau CORS)." };
+      console.warn("pollinations check failed:", err);
+      return { ok: false, message: err instanceof TypeError
+        ? "Tidak bisa menghubungi Pollinations (jaringan atau CORS)."
+        : err.message };
     }
   }
 
@@ -1629,7 +1318,7 @@ Return ONLY this JSON and nothing else:
 
   function failGeneration(message) {
     $("#status").textContent = message;
-    $("#llmBadge").textContent = `${aiConfig().label.toLowerCase()} · gagal`;
+    $("#llmBadge").textContent = "pollinations · gagal";
     $("#offline").hidden = false;
     toast(message);
   }
@@ -1637,8 +1326,6 @@ Return ONLY this JSON and nothing else:
   async function generateStory() {
     const premise = $("#premise").value.trim();
     if (!premise) { toast("Isi premis cerita dulu."); $("#premise").focus(); return; }
-    const cfg = aiConfig();
-    if (cfg.needsKey && !aiKey()) { toast(`Isi kunci ${cfg.label} gratis dulu.`); $("#apiKey").focus(); return; }
 
     const count = Number($("#scenes").value);
     const perScene = Number($("#words").value);
@@ -1647,16 +1334,15 @@ Return ONLY this JSON and nothing else:
     button.disabled = true;
     button.textContent = "Menulis…";
     $("#offline").hidden = true;
-    saveKey();
 
     try {
-      $("#status").textContent = `Menulis dengan ${cfg.label} (${aiModel()})…`;
+      $("#status").textContent = `Menulis dengan Pollinations (${aiModel()})…`;
       const content = await askModel(SYSTEM_PROMPT, promptFor(premise, count, perScene, lang));
-      applyStory(extractJson(content), premise, count, `${cfg.label.toLowerCase()} · ${aiModel()}`);
+      applyStory(extractJson(content), premise, count, `pollinations · ${aiModel()}`);
     } catch (err) {
       console.warn("story generation failed:", err);
       failGeneration(err instanceof TypeError
-        ? `${cfg.label} tidak bisa dihubungi (jaringan atau CORS).`
+        ? "Pollinations tidak bisa dihubungi (jaringan atau CORS)."
         : err.message === "no json in answer"
           ? "Model tidak mengembalikan JSON. Coba lagi."
           : err.message);
@@ -1862,45 +1548,18 @@ Return ONLY this JSON and nothing else:
       $("#voiceHint").textContent = "Browser ini tidak punya Web Speech API; video tetap bisa direkam tanpa narasi.";
     }
 
-    try {
-      const saved = JSON.parse(localStorage.getItem("srs.ai") || "null");
-      if (saved?.provider && PROVIDERS[saved.provider]) {
-        $("#llmProvider").value = saved.provider;
-        if (saved.key) { $("#apiKey").value = saved.key; $("#remember").checked = true; }
-        if (saved.base) $("#llmBase").value = saved.base;
-        if (saved.model) $("#model").value = saved.model;
-      }
-    } catch (err) { /* storage can be blocked */ }
-    syncProviderFields();
-    // Only a router the visitor named is probed: freellmStatus() returns
-    // "unset" without touching the network when the address field is empty.
-    if (aiProvider() === "freellm") {
-      freellmStatus().then((status) => {
-        if (status.state === "ok") populateModels(status.names);
-        else refreshProviderStatus();
-      });
-    }
+    refreshLlmBadge();
+    refreshProviderStatus();
+    refreshMediaNote();
 
-    $("#modelChips").addEventListener("click", (event) => {
-      const chip = event.target.closest("[data-model]");
-      if (!chip) return;
-      $("#model").value = chip.dataset.model;
-      refreshLlmBadge();
-      saveKey();
-    });
-
-    $("#llmProvider").addEventListener("change", syncProviderFields);
-    $("#model").addEventListener("input", refreshLlmBadge);
-    $("#apiKey").addEventListener("input", () => {
+    $("#model").addEventListener("input", () => {
       refreshLlmBadge();
       refreshProviderStatus();
-      refreshMediaNote();
     });
-    $("#remember").addEventListener("change", saveKey);
     $("#offline").addEventListener("click", useOfflineStory);
     $("#testKey").addEventListener("click", async () => {
       $("#testKey").disabled = true;
-      $("#status").textContent = "Memeriksa penyedia…";
+      $("#status").textContent = "Memeriksa Pollinations…";
       const result = await checkKey();
       $("#testKey").disabled = false;
       $("#status").textContent = result.message;
@@ -1908,14 +1567,8 @@ Return ONLY this JSON and nothing else:
     });
     $("#mediaMode").addEventListener("change", () => {
       refreshMediaNote();
-      const source = mediaSource();
-      if (source === "gemini" && !aiKey()) toast("Latar Gemini memakai kunci Gemini; tanpa kunci dipakai latar prosedural.");
-      if (source === "freellm") {
-        toast(llmBase() ? `Latar akan diambil dari FreeLLMAPI di ${llmBase()}.`
-                        : "Isi Alamat router FreeLLMAPI dulu; latar memakai prosedural sampai alamat diisi.");
-      }
+      if (mediaSource() === "pollinations") toast("Latar akan diambil dari Pollinations (gratis, tanpa kunci).");
     });
-    $("#llmBase").addEventListener("input", () => { refreshLlmBadge(); saveKey(); });
     $("#prepMedia").addEventListener("click", async () => {
       if (!state.scenes.length) { toast("Buat cerita dulu."); return; }
       $("#prepMedia").disabled = true;
